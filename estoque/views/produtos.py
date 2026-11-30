@@ -1,5 +1,6 @@
 import csv
 import json
+import logging
 from decimal import Decimal, InvalidOperation
 from io import StringIO
 
@@ -30,6 +31,10 @@ from .helpers import (
     requisicao_htmx,
 )
 
+logger = logging.getLogger(__name__)
+
+CSV_MAX_BYTES = 5 * 1024 * 1024
+CSV_MAX_LINHAS = 5000
 
 PRODUTO_TABS = [
     {'key': 'PAPEL', 'label': 'Papel', 'icon': 'bi-file-earmark-text'},
@@ -633,32 +638,46 @@ def importar_csv_produtos(request):
         return json_erro('Nenhum arquivo enviado.')
 
     file = request.FILES['arquivo']
-    if not file.name.endswith('.csv'):
+    if not file.name.lower().endswith('.csv'):
         return json_erro('Formato inválido. O arquivo deve ser um .csv')
+    if file.size > CSV_MAX_BYTES:
+        return json_erro(f'Arquivo muito grande. O limite é {CSV_MAX_BYTES // (1024 * 1024)} MB.')
 
     try:
         decoded = file.read().decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return json_erro('Não foi possível ler o arquivo. Salve o CSV em UTF-8.')
+
+    try:
         io_string = StringIO(decoded)
         reader = csv.DictReader(io_string)
+        cache_fornecedores = {}
+        cache_categorias = {}
 
         novos = 0
         atualizados = 0
 
         with transaction.atomic():
-            for row in reader:
-                desc = row.get('descricao', '').strip()
+            for linha, row in enumerate(reader, start=2):
+                if linha - 1 > CSV_MAX_LINHAS:
+                    raise ValueError(f'O arquivo excede o limite de {CSV_MAX_LINHAS} linhas.')
+                desc = (row.get('descricao') or '').strip()
                 if not desc:
                     continue
 
                 forn_nome = row.get('fornecedor_nome', '').strip()
                 fornecedor = None
                 if forn_nome:
-                    fornecedor, _ = Fornecedor.objects.get_or_create(nome=forn_nome)
+                    if forn_nome not in cache_fornecedores:
+                        cache_fornecedores[forn_nome], _ = Fornecedor.objects.get_or_create(nome=forn_nome)
+                    fornecedor = cache_fornecedores[forn_nome]
 
                 cat_nome = row.get('categoria_nome', '').strip()
                 categoria = None
                 if cat_nome:
-                    categoria, _ = Categoria.objects.get_or_create(nome=cat_nome)
+                    if cat_nome not in cache_categorias:
+                        cache_categorias[cat_nome], _ = Categoria.objects.get_or_create(nome=cat_nome)
+                    categoria = cache_categorias[cat_nome]
 
                 tipo_prod = row.get('tipo_produto', '').strip().upper()
                 if tipo_prod not in ['PAPEL', 'TECIDO', 'TINTA', 'AVIAMENTO', 'OUTRO']:
@@ -725,8 +744,11 @@ def importar_csv_produtos(request):
         log_acao(request.user, 'IMPORTAR', f'Importou CSV de produtos: {novos} novos, {atualizados} atualizados', 'Produto')
         return json_ok(mensagem=f'Importação concluída! {novos} produto(s) criado(s), {atualizados} atualizado(s).')
 
-    except Exception as e:
-        return json_erro(f'Erro ao processar arquivo: {str(e)}')
+    except (ValueError, ValidationError, InvalidOperation) as e:
+        return json_erro(f'Erro ao processar arquivo: {e}')
+    except Exception:
+        logger.exception('Erro ao importar CSV de produtos')
+        return json_erro('Erro ao processar arquivo. Nenhuma alteração foi gravada.', status=500, codigo='ERRO_INTERNO')
 
 
 @login_required

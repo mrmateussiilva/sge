@@ -16,6 +16,7 @@ import gzip
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.request
 import zlib
@@ -155,6 +156,25 @@ class OmieClient:
             )
 
     def _chamar(self, endpoint: str, metodo: str, param: dict[str, Any]) -> dict:
+        """Chamada JSON-RPC com retry (backoff) apenas para falhas de rede/timeout.
+
+        Erros da API (credencial inválida, faultcode) não são repetidos.
+        """
+        tentativas = max(1, int(getattr(settings, 'OMIE_HTTP_RETRIES', 3)))
+        for tentativa in range(1, tentativas + 1):
+            try:
+                return self._chamar_uma_vez(endpoint, metodo, param)
+            except OmieAPIError as exc:
+                if exc.codigo != 'NETWORK' or tentativa == tentativas:
+                    raise
+                espera = 0.5 * (2 ** (tentativa - 1))
+                logger.warning(
+                    'Falha de rede na Omie (%s), tentativa %d/%d; nova tentativa em %.1fs',
+                    exc, tentativa, tentativas, espera,
+                )
+                time.sleep(espera)
+
+    def _chamar_uma_vez(self, endpoint: str, metodo: str, param: dict[str, Any]) -> dict:
         """Executa uma chamada JSON-RPC para a API Omie."""
         url = OMIE_BASE_URL + endpoint
         payload = {
@@ -175,7 +195,7 @@ class OmieClient:
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=int(getattr(settings, 'OMIE_HTTP_TIMEOUT', 30))) as resp:
                 raw_bytes = resp.read()
                 content_encoding = (resp.headers.get('Content-Encoding') or '').lower()
                 if 'gzip' in content_encoding:

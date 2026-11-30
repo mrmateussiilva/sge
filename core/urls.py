@@ -17,11 +17,13 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path, re_path
 
+from .login_throttle import ThrottledLoginView
 from .views import health_check, spa_view
 
 urlpatterns = [
     path('health/', health_check, name='health_check'),
     path('admin/', admin.site.urls),
+    path('accounts/login/', ThrottledLoginView.as_view(), name='login'),
     path('accounts/', include('django.contrib.auth.urls')),
     path('api/v1/', include('estoque.api.urls')),
     path('', spa_view, name='spa_root'),

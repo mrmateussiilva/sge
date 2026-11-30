@@ -46,7 +46,9 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 
 - Variaveis esperadas ficam em `.env.example`.
 - Nao commite segredos reais de `.env`.
-- Em producao, `DJANGO_DEBUG=False`; confira `DJANGO_ALLOWED_HOSTS` e `CSRF_TRUSTED_ORIGINS`.
+- Em producao, `DJANGO_DEBUG=False`; confira `DJANGO_ALLOWED_HOSTS` e `CSRF_TRUSTED_ORIGINS`. Com `DEBUG=False` tambem sao obrigatorios `DJANGO_SECRET_KEY` e `OMIE_ENCRYPTION_KEY`.
+- `OMIE_APP_KEY` e `OMIE_APP_SECRET` nao tem valor default no codigo: configure via `.env` ou pelo painel (superusuario).
+- Importacao de NF-e e sincronizacao Omie exigem perfil Admin/Gestor/Operador; erros dentro da importacao devem lancar `_ErroImportacao` para forcar rollback.
 - WhiteNoise serve estaticos com `CompressedManifestStaticFilesStorage`.
 
 ## Arquitetura e Pontos de Entrada
@@ -55,13 +57,13 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - URLs globais: `core/urls.py`.
 - URLs de estoque: `estoque/urls.py`.
 - Modelos principais: `estoque/models.py`.
-- Views principais: `estoque/views.py`.
+- Views principais: pacote `estoque/views/` (um modulo por dominio: `produtos.py`, `movimentacoes.py`, `ordens.py`, `omie.py`, etc.; helpers em `helpers.py`). Endpoints da SPA ficam em `estoque/api/`.
 - Templates: `estoque/templates/estoque/` e `templates/registration/`.
 - CSS principal: `estoque/static/estoque/css/style.css`.
 - Auditoria: `estoque/log_utils.py`.
 - Integracao Omie: `estoque/services/omie_client.py` (cliente JSON-RPC) e `estoque/api/omie.py` (endpoints REST).
 - Signals: `estoque/signals.py`, carregado por `EstoqueConfig.ready()`.
-- Testes existentes: `estoque/tests.py`, `estoque/tests_models.py`, `estoque/tests_notifications.py` e `estoque/tests_omie.py`.
+- Testes existentes: `estoque/tests.py`, `estoque/tests_api.py`, `estoque/tests_models.py`, `estoque/tests_movimentacoes.py`, `estoque/tests_notifications.py` e `estoque/tests_omie.py`.
 
 ## Regras de Dominio Criticas
 
@@ -90,7 +92,7 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - Use `Decimal` para quantidades e valores monetarios. Evite `float` em calculos de dominio.
 - Use `transaction.atomic()` e, quando houver concorrencia sobre estoque, `select_for_update()`.
 - Para novas mudancas de modelo, gere migrations Django e revise se dados existentes precisam de migracao segura.
-- Evite refatorar `estoque/views.py` inteiro em tarefas pequenas; ele e grande e central, entao prefira alteracoes localizadas.
+- Evite refatorar modulos inteiros de `estoque/views/` em tarefas pequenas; prefira alteracoes localizadas.
 - Preserve nomes, mensagens e formatos em portugues nas telas e respostas ao usuario.
 
 ## Frontend (React SPA)

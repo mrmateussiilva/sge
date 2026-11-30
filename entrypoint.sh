@@ -9,17 +9,29 @@ fi
 
 uv run python manage.py migrate --noinput
 
-uv run python manage.py createsuperuser \
-    --noinput \
-    --username "$DJANGO_SUPERUSER_USERNAME" \
-    --email "$DJANGO_SUPERUSER_EMAIL" 2>/dev/null || true
+# Cria o superusuário apenas se username e senha foram informados.
+# "já existe" é esperado nas reinicializações; qualquer outro erro continua visível no log.
+if [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then
+  uv run python manage.py createsuperuser \
+      --noinput \
+      --username "$DJANGO_SUPERUSER_USERNAME" \
+      --email "${DJANGO_SUPERUSER_EMAIL:-}" 2>&1 | grep -v "already taken" || true
+else
+  echo "[Aviso] DJANGO_SUPERUSER_USERNAME/DJANGO_SUPERUSER_PASSWORD não definidos; superusuário não será criado."
+fi
 
 uv run python manage.py collectstatic --noinput
 
 # Inicia o daemon de backup periódico em Python em segundo plano (se habilitado ou padrão)
 if [ "${BACKUP_ENABLED:-true}" = "true" ]; then
   echo "[Backup] Iniciando daemon de backup periódico em segundo plano..."
-  uv run python scripts/backup_daemon.py &
+  # Supervisor simples: se o daemon morrer, registra e reinicia após 30s
+  (
+    while true; do
+      uv run python scripts/backup_daemon.py || echo "[Backup] Daemon encerrou com erro; reiniciando em 30s..."
+      sleep 30
+    done
+  ) &
 fi
 
 # Se Litestream estiver configurado, roda gunicorn encapsulado no replicate
@@ -27,5 +39,5 @@ if [ -n "$LITESTREAM_REPLICA_URL" ]; then
   echo "[Litestream] Iniciando replicação contínua para o SQLite..."
   exec litestream replicate -config /app/litestream.yml -exec "uv run gunicorn core.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3"
 else
-  exec uv run gunicorn core.wsgi:application --bind 0.0.0.0:"$PORT" --workers 3
+  exec uv run gunicorn core.wsgi:application --bind 0.0.0.0:"${PORT:-8000}" --workers 3
 fi

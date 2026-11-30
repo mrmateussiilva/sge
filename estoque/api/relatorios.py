@@ -4,6 +4,8 @@ import json
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
@@ -203,6 +205,11 @@ def criar_usuario_api(request):
         return json_erro('A senha é obrigatória.')
     if User.objects.filter(username__iexact=username).exists():
         return json_erro('Já existe um usuário com este login.')
+
+    try:
+        validate_password(password, user=User(username=username, email=email))
+    except ValidationError as exc:
+        return json_erro(' '.join(exc.messages))
 
     user = User.objects.create_user(username=username, password=password, email=email)
     if is_superuser:

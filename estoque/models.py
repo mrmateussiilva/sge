@@ -233,6 +233,7 @@ class Movimentacao(models.Model):
         indexes = [
             models.Index(fields=['-data'], name='movimentacao_data_idx'),
             models.Index(fields=['tipo', '-data'], name='movimentacao_tipo_data_idx'),
+            models.Index(fields=['produto', '-data'], name='movimentacao_produto_data_idx'),
         ]
         constraints = [
             models.CheckConstraint(
@@ -332,6 +333,9 @@ class HistoricoPreco(models.Model):
 
     class Meta:
         ordering = ['-data']
+        indexes = [
+            models.Index(fields=['produto', '-data'], name='histpreco_produto_data_idx'),
+        ]
 
     def __str__(self):
         return f'[{self.data:%d/%m/%Y %H:%M}] {self.produto.descricao}'
@@ -352,6 +356,9 @@ class OrdemCompra(models.Model):
 
     class Meta:
         ordering = ['-data_criacao']
+        indexes = [
+            models.Index(fields=['status', '-data_criacao'], name='ordemcompra_status_data_idx'),
+        ]
 
     def __str__(self):
         return f'Ordem #{self.id} - {self.get_status_display()}'

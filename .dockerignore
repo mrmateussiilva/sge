@@ -6,3 +6,10 @@ __pycache__
 *.sqlite3
 frontend/node_modules
 
+node_modules
+frontend/dist
+data
+.env.*
+!.env.example
+estoque.xlsx
+*.xlsx

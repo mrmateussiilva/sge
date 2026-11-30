@@ -2,7 +2,7 @@
 
 ## Stack
 
-- **Backend:** Django (Python 3.12+) — app única chamada `estoque`
+- **Backend:** Django (Python 3.13) — app única chamada `estoque`
 - **Banco de dados:** SQLite (arquivo em `data/db.sqlite3`)
 - **Autenticação:** `django.contrib.auth` padrão (User nativo do Django)
 - **Frontend:** React SPA em `frontend/`, compilado por Vite e servido pelo Django quando autenticado

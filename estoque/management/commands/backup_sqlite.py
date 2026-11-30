@@ -54,6 +54,15 @@ class Command(BaseCommand):
                 dest_conn.close()
                 orig_conn.close()
 
+            # 1.1 Valida a integridade da cópia antes de empacotar
+            check_conn = sqlite3.connect(temp_sqlite)
+            try:
+                resultado = check_conn.execute('PRAGMA integrity_check;').fetchone()
+            finally:
+                check_conn.close()
+            if not resultado or resultado[0] != 'ok':
+                raise CommandError(f'Backup corrompido (integrity_check: {resultado}). Backup descartado.')
+
             # 2. Compacta a cópia em tar.gz
             with tarfile.open(final_tar_gz, 'w:gz') as tar:
                 tar.add(temp_sqlite, arcname='db.sqlite3')

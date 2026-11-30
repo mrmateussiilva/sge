@@ -56,6 +56,10 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = False
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = 'same-origin'
+    SESSION_COOKIE_HTTPONLY = True
+    CSRF_COOKIE_SAMESITE = 'Lax'
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    X_FRAME_OPTIONS = 'DENY'
 
 
 # Application definition
@@ -112,6 +116,8 @@ DATABASES = {
         'NAME': os.getenv('DJANGO_DB_NAME', str(BASE_DIR / 'data' / 'db.sqlite3')),
         'OPTIONS': {
             'timeout': int(os.getenv('DJANGO_SQLITE_TIMEOUT', '30')),
+            # Evita "database is locked" em transações que leem e depois escrevem
+            'transaction_mode': 'IMMEDIATE',
         },
     }
 }
@@ -138,12 +144,35 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Whitenoise — compressão e cache de estáticos
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+# Django 5.1+ removeu STATICFILES_STORAGE; usa-se STORAGES. O manifest exige collectstatic,
+# por isso só é ativado fora de DEBUG/testes (o entrypoint já roda collectstatic).
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {
+        'BACKEND': (
+            'django.contrib.staticfiles.storage.StaticFilesStorage'
+            if (DEBUG or _em_teste)
+            else 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+        ),
+    },
+}
 
 FRONTEND_DIST_DIR = BASE_DIR / 'frontend' / 'dist'
 STATICFILES_DIRS = [FRONTEND_DIST_DIR] if FRONTEND_DIST_DIR.exists() else []
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'padrao': {'format': '[{asctime}] {levelname} {name}: {message}', 'style': '{'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'padrao'},
+    },
+    'root': {'handlers': ['console'], 'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO')},
+}
 
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/'
@@ -154,10 +183,12 @@ NOTIFICATION_WEBHOOK_URL = os.getenv('NOTIFICATION_WEBHOOK_URL', '')
 NOTIFICATION_TOKEN = os.getenv('NOTIFICATION_TOKEN', '')
 
 # ── Integração Omie ──────────────────────────────────────────────────────────
-OMIE_APP_KEY = os.getenv('OMIE_APP_KEY', '3852833480496')
-OMIE_APP_SECRET = os.getenv('OMIE_APP_SECRET', '0d4eb5de44621e8d6de7151508c2c000')
+OMIE_APP_KEY = os.getenv('OMIE_APP_KEY', '')
+OMIE_APP_SECRET = os.getenv('OMIE_APP_SECRET', '')
 OMIE_CNPJ_PROPRIO = os.getenv('OMIE_CNPJ_PROPRIO', '06098674000157')
 OMIE_ENCRYPTION_KEY = os.getenv('OMIE_ENCRYPTION_KEY', '').strip()
 if not OMIE_ENCRYPTION_KEY:
+    if not DEBUG and not _em_teste:
+        raise ImproperlyConfigured('OMIE_ENCRYPTION_KEY é obrigatório quando DEBUG=False.')
     OMIE_ENCRYPTION_KEY = base64.urlsafe_b64encode(hashlib.sha256(SECRET_KEY.encode()).digest()).decode()
 

@@ -36,8 +36,8 @@ def main():
     intervalo = int(os.getenv('BACKUP_INTERVAL_SECONDS', '86400'))
     logger.info('Agendador de backup iniciado. Intervalo configurado: %d segundos (%0.1f horas)', intervalo, intervalo / 3600)
 
-    # Executa um backup logo após iniciar se configurado
-    if os.getenv('BACKUP_RUN_ON_STARTUP', 'false').lower() in ('true', '1', 'yes'):
+    # Executa um backup logo após iniciar (padrão: sim, para que reinícios frequentes não pulem backups)
+    if os.getenv('BACKUP_RUN_ON_STARTUP', 'true').lower() in ('true', '1', 'yes'):
         executar_backup()
 
     while True:
