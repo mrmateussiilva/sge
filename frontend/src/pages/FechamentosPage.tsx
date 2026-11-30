@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { FechamentosResponse } from '@/types'
+import { QueryError } from '@/components/common/QueryError'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Lock, Plus, ArrowRight, CheckCircle2, AlertTriangle, Calendar } from 'lucide-react'
@@ -11,9 +13,9 @@ import { FechamentoNovoModal } from '@/components/fechamentos/FechamentoNovoModa
 export function FechamentosPage() {
   const [modalNovoAberto, setModalNovoAberto] = useState(false)
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['fechamentos'],
-    queryFn: () => api.get<any>('/api/v1/fechamentos/'),
+    queryFn: () => api.get<FechamentosResponse>('/api/v1/fechamentos/'),
   })
 
   const itens = data?.itens || []
@@ -41,7 +43,9 @@ export function FechamentosPage() {
       {/* Lista de Fechamentos Históricos */}
       <Card>
         <CardContent className="p-0">
-          {isLoading ? (
+          {isError && !data ? (
+            <QueryError error={error} onRetry={() => refetch()} />
+          ) : isLoading ? (
             <div className="p-12 text-center text-sm text-muted-foreground">
               Carregando histórico de fechamentos...
             </div>
@@ -76,7 +80,7 @@ export function FechamentosPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {itens.map((f: any) => (
+                  {itens.map((f) => (
                     <tr
                       key={f.id}
                       className="hover:bg-muted/40 transition-colors group cursor-pointer"

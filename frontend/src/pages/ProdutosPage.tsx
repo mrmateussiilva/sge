@@ -19,7 +19,7 @@ import {
   FolderMinus,
   X,
 } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -101,8 +101,8 @@ export function ProdutosPage() {
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       setProdutoExcluindo(null)
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Erro ao excluir produto.')
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, 'Erro ao excluir produto.'))
     },
   })
 
@@ -121,8 +121,8 @@ export function ProdutosPage() {
       setModalMassaCategoriaOpen(false)
       setCategoriaMassaSelecionada('')
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.erro || err.message || 'Erro ao executar ação em massa.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Erro ao executar ação em massa.')
       toast.error(msg)
     },
   })

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Truck, Plus, Search, Trash2, Edit2, Phone, Mail } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,8 +41,8 @@ export function FornecedoresPage() {
         toast.error(res.erro || 'Não foi possível excluir o fornecedor.')
       }
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.erro || err.message || 'Erro ao excluir fornecedor.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Erro ao excluir fornecedor.')
       toast.error(msg)
     },
   })

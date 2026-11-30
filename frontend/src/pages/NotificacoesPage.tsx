@@ -16,7 +16,7 @@ import {
   ChevronRight,
   ShieldAlert
 } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -85,7 +85,7 @@ export function NotificacoesPage() {
       toast.success(destinatarioEditando ? 'Destinatário atualizado' : 'Destinatário criado')
       setModalDestinatarioOpen(false)
     },
-    onError: (error: any) => toast.error(error.message || 'Erro ao salvar destinatário')
+    onError: (error: unknown) => toast.error(getErrorMessage(error, 'Erro ao salvar destinatário'))
   })
 
   const deletarDestinatarioMutation = useMutation({
@@ -96,7 +96,7 @@ export function NotificacoesPage() {
       setModalDeleteOpen(false)
       setConfirmacaoExclusao('')
     },
-    onError: (error: any) => toast.error(error.message || 'Erro ao excluir destinatário')
+    onError: (error: unknown) => toast.error(getErrorMessage(error, 'Erro ao excluir destinatário'))
   })
   
   const testarNotificacaoMutation = useMutation({
@@ -106,7 +106,7 @@ export function NotificacoesPage() {
       toast.success('Notificação de teste enviada para fila')
       queryClient.invalidateQueries({ queryKey: ['notificacoes', 'logs'] })
     },
-    onError: (error: any) => toast.error(error.message || 'Erro ao enviar notificação')
+    onError: (error: unknown) => toast.error(getErrorMessage(error, 'Erro ao enviar notificação'))
   })
 
   const eventos = configData?.eventos || []

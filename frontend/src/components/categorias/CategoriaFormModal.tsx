@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Tags, Palette } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -81,8 +81,8 @@ export function CategoriaFormModal({
         toast.error(res.erro || 'Erro ao salvar categoria.')
       }
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.erro || err.message || 'Erro inesperado ao salvar.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Erro inesperado ao salvar.')
       setErro(msg)
       toast.error(msg)
     },

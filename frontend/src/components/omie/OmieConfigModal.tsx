@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { KeyRound, ShieldCheck, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -55,8 +55,8 @@ export function OmieConfigModal({ isOpen, onClose }: OmieConfigModalProps) {
       queryClient.invalidateQueries({ queryKey: ['omie-notas'] })
       onClose()
     },
-    onError: (err: any) => {
-      const msg = err?.message || 'Falha ao salvar configurações da Omie.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Falha ao salvar configurações da Omie.')
       setErro(msg)
       toast.error(msg)
     },

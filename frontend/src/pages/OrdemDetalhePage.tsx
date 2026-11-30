@@ -13,7 +13,7 @@ import {
   Loader2,
   Pencil,
 } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -39,7 +39,7 @@ export function OrdemDetalhePage() {
       queryClient.invalidateQueries({ queryKey: ['me'] })
       refetch()
     },
-    onError: (err: any) => toast.error(err.message || 'Erro ao aprovar ordem.'),
+    onError: (err: unknown) => toast.error(getErrorMessage(err, 'Erro ao aprovar ordem.')),
   })
 
   const cancelarMutation = useMutation({
@@ -50,7 +50,7 @@ export function OrdemDetalhePage() {
       queryClient.invalidateQueries({ queryKey: ['me'] })
       refetch()
     },
-    onError: (err: any) => toast.error(err.message || 'Erro ao cancelar ordem.'),
+    onError: (err: unknown) => toast.error(getErrorMessage(err, 'Erro ao cancelar ordem.')),
   })
 
   const receberMutation = useMutation({
@@ -64,7 +64,7 @@ export function OrdemDetalhePage() {
       queryClient.invalidateQueries({ queryKey: ['me'] })
       refetch()
     },
-    onError: (err: any) => toast.error(err.message || 'Erro ao receber ordem.'),
+    onError: (err: unknown) => toast.error(getErrorMessage(err, 'Erro ao receber ordem.')),
   })
 
   if (isLoading) {

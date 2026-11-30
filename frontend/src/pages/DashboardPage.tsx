@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { QueryError } from '@/components/common/QueryError'
 import { useQuery } from '@tanstack/react-query'
 import {
   Boxes,
@@ -27,11 +28,15 @@ export function DashboardPage() {
   const [modalNotificacaoOpen, setModalNotificacaoOpen] = useState(false)
   const [produtoParaMov, setProdutoParaMov] = useState<any>(null)
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api.get<DashboardResponse>('/api/v1/dashboard/'),
     refetchInterval: 60_000,
   })
+
+  if (isError && !data) {
+    return <QueryError error={error} onRetry={() => refetch()} />
+  }
 
   if (isLoading) {
     return (

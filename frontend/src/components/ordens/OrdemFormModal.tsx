@@ -5,7 +5,7 @@ import { Plus, Trash2, Loader2, Calculator } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
 
@@ -164,10 +164,12 @@ export function OrdemFormModal({
       onSuccess?.()
       onClose()
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       toast.error(
-        err.message ||
-          (ordemParaEditar ? 'Erro ao atualizar ordem de compra.' : 'Erro ao criar ordem de compra.')
+        getErrorMessage(
+          err,
+          ordemParaEditar ? 'Erro ao atualizar ordem de compra.' : 'Erro ao criar ordem de compra.'
+        )
       )
     },
   })

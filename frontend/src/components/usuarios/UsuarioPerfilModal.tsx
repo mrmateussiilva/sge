@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ShieldAlert, UserCheck, Shield } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 
@@ -64,8 +64,8 @@ export function UsuarioPerfilModal({
         toast.error(res.erro || 'Erro ao atualizar usuário.')
       }
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.erro || err.message || 'Erro inesperado ao atualizar usuário.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Erro inesperado ao atualizar usuário.')
       setErro(msg)
       toast.error(msg)
     },

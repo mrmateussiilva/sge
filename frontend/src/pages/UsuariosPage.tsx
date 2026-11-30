@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { UsuarioItem, UsuariosResponse } from '@/types'
+import { QueryError } from '@/components/common/QueryError'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, ShieldCheck, UserCheck, Search, Users, CheckCircle2, XCircle } from 'lucide-react'
 import { api } from '@/api/client'
@@ -12,17 +14,17 @@ import { UsuarioPerfilModal } from '@/components/usuarios/UsuarioPerfilModal'
 export function UsuariosPage() {
   const [busca, setBusca] = useState('')
   const [modalCriarAberto, setModalCriarAberto] = useState(false)
-  const [usuarioSelecionado, setUsuarioSelecionado] = useState<any | null>(null)
+  const [usuarioSelecionado, setUsuarioSelecionado] = useState<UsuarioItem | null>(null)
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['usuarios'],
-    queryFn: () => api.get<any>('/api/v1/usuarios/'),
+    queryFn: () => api.get<UsuariosResponse>('/api/v1/usuarios/'),
   })
 
   const usuarios = data?.usuarios || []
   const perfis = data?.perfis || []
 
-  const usuariosFiltrados = usuarios.filter((u: any) => {
+  const usuariosFiltrados = usuarios.filter((u) => {
     if (!busca.trim()) return true
     const termo = busca.toLowerCase()
     return (
@@ -70,7 +72,9 @@ export function UsuariosPage() {
       {/* Tabela de Usuários */}
       <Card>
         <CardContent className="p-0">
-          {isLoading ? (
+          {isError && !data ? (
+            <QueryError error={error} onRetry={() => refetch()} />
+          ) : isLoading ? (
             <div className="p-12 text-center text-sm text-muted-foreground">
               Carregando lista de usuários...
             </div>
@@ -98,7 +102,7 @@ export function UsuariosPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {usuariosFiltrados.map((u: any) => (
+                  {usuariosFiltrados.map((u) => (
                     <tr key={u.id} className="hover:bg-muted/40 transition-colors">
                       <td className="px-4 py-3.5 font-semibold text-foreground">
                         {u.username}

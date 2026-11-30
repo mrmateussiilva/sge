@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import type { ProdutoItem } from '@/types'
 
 interface OpcoesProduto {
@@ -152,8 +152,8 @@ export function ProdutoFormModal({
       onSuccess?.()
       onClose()
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Erro ao salvar produto.')
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, 'Erro ao salvar produto.'))
     },
   })
 

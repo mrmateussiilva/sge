@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { getErrorMessage } from '@/api/client'
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { Camera, RefreshCw, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -120,9 +121,9 @@ export function BarcodeScannerModal({
           // Erro de frame não detectado (ignorado por padrão para não poluir console)
         }
       )
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Erro ao iniciar câmera:', err)
-      setErrorMessage(err?.message || 'Falha ao iniciar vídeo da câmera.')
+      setErrorMessage(getErrorMessage(err, 'Falha ao iniciar vídeo da câmera.'))
     } finally {
       setIsStarting(false)
     }

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { QueryError } from '@/components/common/QueryError'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -45,7 +46,7 @@ export function MovimentacoesPage() {
     )
   }, [debouncedBusca, setSearchParams])
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isFetching, refetch, isError, error } = useQuery({
     queryKey: ['movimentacoes', { busca: debouncedBusca, tipo, page }],
     queryFn: () => {
       const params = new URLSearchParams()
@@ -153,7 +154,9 @@ export function MovimentacoesPage() {
           }`}
         />
         <CardContent className="p-0">
-          {isLoading ? (
+          {isError && !data ? (
+            <QueryError error={error} onRetry={() => refetch()} />
+          ) : isLoading ? (
             <div className="p-12 text-center text-sm text-muted-foreground space-y-2">
               <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
               <p>Carregando histórico de movimentações...</p>

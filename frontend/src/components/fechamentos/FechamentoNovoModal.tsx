@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Lock, AlertTriangle, CheckCircle2, Calculator } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -73,8 +73,8 @@ export function FechamentoNovoModal({
         toast.error(res.erro || 'Erro ao realizar fechamento.')
       }
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.erro || err.message || 'Erro inesperado ao congelar.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Erro inesperado ao congelar.')
       toast.error(msg)
     },
   })

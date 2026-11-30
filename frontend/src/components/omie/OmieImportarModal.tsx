@@ -14,7 +14,7 @@ import {
   ShoppingCart,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -239,8 +239,8 @@ export function OmieImportarModal({
       onSuccess?.()
       onClose()
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Erro ao importar itens da nota fiscal.')
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, 'Erro ao importar itens da nota fiscal.'))
     },
   })
 

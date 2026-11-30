@@ -20,7 +20,7 @@ import {
   CalendarDays,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { useDebounce } from '@/hooks/useDebounce'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -95,8 +95,8 @@ export function NotasFiscaisPage() {
         toast.error(res.mensagem || 'Erro ao sincronizar com a Omie')
       }
     },
-    onError: (err: any) => {
-      toast.error(err?.message || 'Falha ao sincronizar com a Omie')
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, 'Falha ao sincronizar com a Omie'))
     },
   })
 
@@ -309,7 +309,7 @@ export function NotasFiscaisPage() {
           <div className="space-y-1">
             <p className="font-semibold">Erro ao consultar a API da Omie</p>
             <p className="text-xs text-destructive/80">
-              {(error as any)?.message || 'Verifique se as credenciais do aplicativo Omie estão corretas.'}
+              {getErrorMessage(error, 'Verifique se as credenciais do aplicativo Omie estão corretas.')}
             </p>
             <Button
               variant="outline"

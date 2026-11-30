@@ -197,3 +197,82 @@ export interface OpcoesProduto {
 
 export * from './omie'
 
+
+// ── Usuários ────────────────────────────────────────────────────────────────
+export interface UsuarioItem {
+  id: number
+  username: string
+  email: string
+  is_active: boolean
+  is_superuser: boolean
+  perfil: string
+  grupo_id: number | null
+}
+
+export interface PerfilItem {
+  id: number
+  nome: string
+  interno: string
+}
+
+export interface UsuariosResponse {
+  ok: boolean
+  usuarios: UsuarioItem[]
+  perfis: PerfilItem[]
+}
+
+// ── Fechamentos ─────────────────────────────────────────────────────────────
+export interface FechamentoListItem {
+  id: number
+  data_fechamento: string
+  data_fechamento_formatada: string
+  usuario: string
+  data_inicio: string
+  data_fim: string
+  periodo_formatado: string
+  observacao: string
+  total_itens: number
+  valor_total: number
+  valor_total_formatado: string
+  produtos_sem_custo: number
+  calculo_completo: boolean
+}
+
+export interface PeriodoSugerido {
+  data_inicio: string
+  data_fim: string
+  periodo_formatado: string
+}
+
+export interface FechamentosResponse {
+  ok: boolean
+  itens: FechamentoListItem[]
+  periodo_sugerido: PeriodoSugerido
+}
+
+// ── Logs de auditoria ───────────────────────────────────────────────────────
+export interface LogItem {
+  id: number
+  data: string
+  data_formatada: string
+  usuario: string
+  acao: string
+  descricao: string
+  modelo: string
+  objeto_id: number | null
+}
+
+export interface LogsResponse {
+  ok: boolean
+  itens: LogItem[]
+  paginacao: {
+    pagina_atual: number
+    total_paginas: number
+    total_itens: number
+    tem_proxima: boolean
+    tem_anterior: boolean
+    itens_por_pagina: number
+  }
+  acoes_disponiveis: { value: string; label: string }[]
+  filtros_aplicados: { busca: string; acao: string }
+}

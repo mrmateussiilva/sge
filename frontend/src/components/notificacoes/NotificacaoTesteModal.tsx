@@ -35,7 +35,7 @@ export function NotificacaoTesteModal({ isOpen, onClose }: NotificacaoTesteModal
       } else {
         toast.error(response.erro || 'Falha ao enviar notificação.')
       }
-    } catch (error: any) {
+    } catch {
       toast.error('Erro de comunicação com o servidor.')
     } finally {
       setIsLoading(false)

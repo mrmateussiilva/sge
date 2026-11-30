@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { LogsResponse } from '@/types'
+import { QueryError } from '@/components/common/QueryError'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
 import {
@@ -22,7 +24,7 @@ export function LogsPage() {
   const [acaoFiltro, setAcaoFiltro] = useState('')
   const debouncedBusca = useDebounce(busca, 350)
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['logs', pagina, debouncedBusca, acaoFiltro],
     queryFn: () => {
       const params = new URLSearchParams()
@@ -30,7 +32,7 @@ export function LogsPage() {
       params.set('page_size', '20')
       if (debouncedBusca.trim()) params.set('busca', debouncedBusca.trim())
       if (acaoFiltro) params.set('acao', acaoFiltro)
-      return api.get<any>(`/api/v1/logs/?${params.toString()}`)
+      return api.get<LogsResponse>(`/api/v1/logs/?${params.toString()}`)
     },
     placeholderData: keepPreviousData,
   })
@@ -116,7 +118,7 @@ export function LogsPage() {
           >
             Todas ({paginacao.total_itens})
           </Button>
-          {acoesDisponiveis.map((a: any) => {
+          {acoesDisponiveis.map((a) => {
             const isSelected = acaoFiltro === a.value
             return (
               <Button
@@ -153,7 +155,9 @@ export function LogsPage() {
           }`}
         />
         <CardContent className="p-0">
-          {isLoading ? (
+          {isError && !data ? (
+            <QueryError error={error} onRetry={() => refetch()} />
+          ) : isLoading ? (
             <div className="p-12 text-center text-sm text-muted-foreground">
               Carregando registros de auditoria...
             </div>
@@ -180,7 +184,7 @@ export function LogsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {itens.map((log: any) => (
+                  {itens.map((log) => (
                     <tr key={log.id} className="hover:bg-muted/40 transition-colors">
                       <td className="px-4 py-3.5 whitespace-nowrap text-xs text-muted-foreground font-mono">
                         <div className="flex items-center gap-1.5">

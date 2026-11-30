@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
 
@@ -130,14 +130,14 @@ export function MovimentacaoModal({
 
       return { previousProdutos }
     },
-    onError: (err: any, _variables, context) => {
+    onError: (err: unknown, _variables, context) => {
       // Reverte para o estado anterior em caso de erro
       if (context?.previousProdutos) {
         context.previousProdutos.forEach(([queryKey, data]) => {
           queryClient.setQueryData(queryKey, data)
         })
       }
-      toast.error(err.message || 'Erro ao registrar movimentação.')
+      toast.error(getErrorMessage(err, 'Erro ao registrar movimentação.'))
     },
     onSuccess: (res) => {
       toast.success(res.mensagem || 'Movimentação registrada com sucesso!', {

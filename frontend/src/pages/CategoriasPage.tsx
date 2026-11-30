@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Tags, Plus, Search, Trash2, Edit2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { useDebounce } from '@/hooks/useDebounce'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -62,8 +62,8 @@ export function CategoriasPage() {
         toast.error(res.erro || 'Não foi possível excluir a categoria.')
       }
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.erro || err.message || 'Erro ao excluir categoria.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Erro ao excluir categoria.')
       toast.error(msg)
     },
   })

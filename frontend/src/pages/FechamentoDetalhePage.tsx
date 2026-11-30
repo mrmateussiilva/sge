@@ -16,7 +16,7 @@ import {
   CircleDollarSign,
   TrendingUp,
 } from 'lucide-react'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -55,8 +55,8 @@ export function FechamentoDetalhePage() {
         toast.error(res.erro || 'Erro ao excluir fechamento.')
       }
     },
-    onError: (err: any) => {
-      const msg = err.response?.data?.erro || err.message || 'Erro inesperado ao excluir.'
+    onError: (err: unknown) => {
+      const msg = getErrorMessage(err, 'Erro inesperado ao excluir.')
       toast.error(msg)
     },
   })

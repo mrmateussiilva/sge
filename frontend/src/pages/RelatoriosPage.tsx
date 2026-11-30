@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { QueryError } from '@/components/common/QueryError'
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { api } from '@/api/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 export function RelatoriosPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['relatorio'],
     queryFn: () => api.get<any>('/api/v1/relatorio/'),
   })
@@ -18,7 +19,9 @@ export function RelatoriosPage() {
         </p>
       </div>
 
-      {isLoading ? (
+      {isError && !data ? (
+            <QueryError error={error} onRetry={() => refetch()} />
+          ) : isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando relatório...</p>
       ) : (
         <div className="space-y-6">
