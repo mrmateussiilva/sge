@@ -1,13 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
+import type { RelatorioResponse } from '@/types'
 import { QueryError } from '@/components/common/QueryError'
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { api } from '@/api/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
+/** O Django serializa Decimal como string; formata no padrão pt-BR. */
+function formatarTotal(valor: string | number): string {
+  const n = Number(valor)
+  return Number.isFinite(n) ? n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : String(valor)
+}
+
 export function RelatoriosPage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['relatorio'],
-    queryFn: () => api.get<any>('/api/v1/relatorio/'),
+    queryFn: () => api.get<RelatorioResponse>('/api/v1/relatorio/'),
   })
 
   return (
@@ -35,10 +42,10 @@ export function RelatoriosPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-sm space-y-1">
-                  {data?.totais_entradas?.map((t: any, i: number) => (
+                  {data?.totais_entradas?.map((t, i) => (
                     <div key={i} className="flex justify-between py-1 border-b border-border/50">
-                      <span className="text-muted-foreground">{t.nome}:</span>
-                      <span className="font-semibold">{t.total_formatado}</span>
+                      <span className="text-muted-foreground">{t.simbolo || t.codigo}:</span>
+                      <span className="font-semibold">{formatarTotal(t.quantidade)}</span>
                     </div>
                   ))}
                 </div>
@@ -54,10 +61,10 @@ export function RelatoriosPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-sm space-y-1">
-                  {data?.totais_saidas?.map((t: any, i: number) => (
+                  {data?.totais_saidas?.map((t, i) => (
                     <div key={i} className="flex justify-between py-1 border-b border-border/50">
-                      <span className="text-muted-foreground">{t.nome}:</span>
-                      <span className="font-semibold">{t.total_formatado}</span>
+                      <span className="text-muted-foreground">{t.simbolo || t.codigo}:</span>
+                      <span className="font-semibold">{formatarTotal(t.quantidade)}</span>
                     </div>
                   ))}
                 </div>
@@ -81,7 +88,7 @@ export function RelatoriosPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {data?.produtos_afetados?.map((item: any, idx: number) => (
+                    {data?.produtos_afetados?.map((item, idx) => (
                       <tr key={idx} className="hover:bg-muted/40 transition-colors">
                         <td className="px-4 py-3 font-medium">{item.nome}</td>
                         <td className="px-4 py-3 text-emerald-600 dark:text-emerald-400 font-mono">

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { OrdemDetalheResponse } from '@/types'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -26,7 +27,7 @@ export function OrdemDetalhePage() {
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['ordem-detalhe', id],
-    queryFn: () => api.get<any>(`/api/v1/ordens/${id}/`),
+    queryFn: () => api.get<OrdemDetalheResponse>(`/api/v1/ordens/${id}/`),
     enabled: Boolean(id),
   })
 
@@ -258,7 +259,7 @@ export function OrdemDetalhePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {itens.map((item: any) => (
+                {itens.map((item) => (
                   <tr key={item.id} className="hover:bg-muted/30 transition-colors">
                     <td className="px-4 py-3 font-medium text-foreground">
                       <Link

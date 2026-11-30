@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ProdutoDetalhado, MovimentacaoProdutoItem, HistoricoPrecoItem } from '@/types'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -27,7 +28,7 @@ export function ProdutoDetalhePage() {
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['produto-detalhe', id],
-    queryFn: () => api.get<any>(`/api/v1/produtos/${id}/`),
+    queryFn: () => api.get<{ ok: boolean; produto: ProdutoDetalhado; movimentacoes: MovimentacaoProdutoItem[]; historico_precos: HistoricoPrecoItem[] }>(`/api/v1/produtos/${id}/`),
     enabled: Boolean(id),
   })
 
@@ -344,7 +345,7 @@ export function ProdutoDetalhePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {movimentacoes.map((mov: any) => {
+                    {movimentacoes.map((mov) => {
                       const isEntrada = mov.tipo === 'ENTRADA'
                       return (
                         <tr key={mov.id} className="hover:bg-muted/30">
@@ -393,7 +394,7 @@ export function ProdutoDetalhePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {historicoPrecos.map((hp: any) => (
+                    {historicoPrecos.map((hp) => (
                       <tr key={hp.id} className="hover:bg-muted/30">
                         <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">
                           {hp.data_formatada}

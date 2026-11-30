@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { FechamentoDetalheResponse } from '@/types'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -35,7 +36,7 @@ export function FechamentoDetalhePage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['fechamento', id],
-    queryFn: () => api.get<any>(`/api/v1/fechamentos/${id}/`),
+    queryFn: () => api.get<FechamentoDetalheResponse>(`/api/v1/fechamentos/${id}/`),
     enabled: Boolean(id),
   })
 
@@ -83,7 +84,7 @@ export function FechamentoDetalhePage() {
     )
   }
 
-  const itensFiltrados = itens.filter((item: any) => {
+  const itensFiltrados = itens.filter((item) => {
     if (!busca.trim()) return true
     const termo = busca.toLowerCase()
     return (
@@ -277,7 +278,7 @@ export function FechamentoDetalhePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {itensFiltrados.map((it: any) => (
+                  {itensFiltrados.map((it) => (
                     <tr key={it.id} className="hover:bg-muted/40 transition-colors">
                       <td className="px-4 py-3 font-medium text-foreground">
                         {it.descricao}

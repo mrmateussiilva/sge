@@ -276,3 +276,134 @@ export interface LogsResponse {
   acoes_disponiveis: { value: string; label: string }[]
   filtros_aplicados: { busca: string; acao: string }
 }
+
+// ── Relatório de movimentações ──────────────────────────────────────────────
+export interface TotalPorUnidade {
+  codigo: string
+  simbolo: string
+  /** Decimal serializado como string pelo Django (ex.: "123.50") */
+  quantidade: string | number
+}
+
+export interface ProdutoAfetado {
+  produto_id: number
+  nome: string
+  entradas: number
+  entradas_formatadas: string
+  saidas: number
+  saidas_formatadas: string
+  saldo: number
+  saldo_formatado: string
+}
+
+export interface RelatorioResponse {
+  ok: boolean
+  periodo: { data_inicio: string; data_fim: string }
+  totais_entradas: TotalPorUnidade[]
+  totais_saidas: TotalPorUnidade[]
+  total_movimentacoes: number
+  produtos_afetados: ProdutoAfetado[]
+}
+
+// ── Detalhe de ordem de compra ──────────────────────────────────────────────
+export interface OrdemDetalheItem {
+  id: number
+  produto_id: number
+  produto_descricao: string
+  produto_unidade: string
+  produto_quantidade_formatada: string
+  produto_preco_custo: number | null
+  quantidade: number
+  preco_unitario: number
+  preco_unitario_formatado: string
+  subtotal: number
+  subtotal_formatado: string
+}
+
+export interface OrdemDetalhe {
+  id: number
+  fornecedor: { id: number; nome: string } | null
+  status: string
+  status_display: string
+  data_criacao: string
+  data_criacao_formatada: string
+  observacao: string
+  total_itens: number
+  valor_total: number
+  valor_total_formatado: string
+}
+
+export interface OrdemDetalheResponse {
+  ok: boolean
+  ordem: OrdemDetalhe
+  itens: OrdemDetalheItem[]
+}
+
+// ── Detalhe de fechamento ───────────────────────────────────────────────────
+export interface FechamentoDetalheItem {
+  id: number
+  descricao: string
+  tipo: string
+  categoria: string
+  fornecedor: string
+  unidade: string
+  quantidade: number
+  preco_custo: number | null
+  preco_custo_formatado: string
+  preco_venda: number | null
+  preco_venda_formatado: string
+  valor_custo: number | null
+  valor_custo_formatado: string
+  valor_venda: number | null
+  valor_venda_formatado: string
+}
+
+export interface FechamentoDetalhe extends FechamentoListItem {
+  valor_total_venda: number
+  valor_total_venda_formatado: string
+}
+
+export interface FechamentoDetalheResponse {
+  ok: boolean
+  fechamento: FechamentoDetalhe
+  itens: FechamentoDetalheItem[]
+}
+
+// ── Detalhe de produto ──────────────────────────────────────────────────────
+export interface MovimentacaoProdutoItem {
+  id: number
+  tipo: string
+  tipo_display: string
+  motivo: string
+  motivo_display: string
+  quantidade: number
+  quantidade_formatada: string
+  usuario: string
+  data: string
+  data_formatada: string
+  observacao: string
+}
+
+export interface HistoricoPrecoItem {
+  id: number
+  data: string
+  data_formatada: string
+  usuario: string
+  preco_custo_antigo: number | null
+  preco_custo_novo: number | null
+  preco_venda_antigo: number | null
+  preco_venda_novo: number | null
+  preco_custo_antigo_formatado: string
+  preco_custo_novo_formatado: string
+  preco_venda_antigo_formatado: string
+  preco_venda_novo_formatado: string
+}
+
+/** Produto como serializado no endpoint de detalhe (fornecedor/categoria são objetos). */
+export interface ProdutoDetalhado extends Omit<ProdutoItem, 'fornecedor'> {
+  unidade_medida: string
+  unidade_nome: string
+  lucro: number | null
+  fornecedor: { id: number; nome: string } | null
+  categoria: { id: number; nome: string; cor: string } | null
+}
