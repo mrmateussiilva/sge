@@ -1,8 +1,9 @@
 from decimal import Decimal
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from estoque.models import (
@@ -198,11 +199,27 @@ class OmieClientRecebimentosTestCase(TestCase):
         self.assertEqual(n2['parcelas'][0]['valor'], 679.25)
 
 
+@override_settings(OMIE_APP_KEY='TEST_KEY', OMIE_APP_SECRET='TEST_SECRET')
 class OmieAPITestCase(TestCase):
     def setUp(self):
         cache.clear()
         self.user = User.objects.create_user(username='operador', password='senha-forte-123')
+        grupo_operador, _ = Group.objects.get_or_create(name='Operador')
+        self.user.groups.add(grupo_operador)
+        self.visualizador = User.objects.create_user(username='visualizador', password='senha-forte-123')
         self.admin = User.objects.create_superuser(username='admin', password='senha-forte-123')
+
+    def test_importar_e_sincronizar_exigem_perfil_operacional(self):
+        self.client.force_login(self.visualizador)
+        resp = self.client.post(
+            reverse('api_v1:omie_importar', args=[999]),
+            data='{"itens": [{"produto_id": 1, "quantidade": 1}]}',
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 403)
+        resp = self.client.post(reverse('api_v1:omie_sincronizar'), data='{}', content_type='application/json')
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(self.client.get(reverse('api_v1:omie_sincronizar')).status_code, 405)
 
     @patch.object(OmieClient, 'listar_recebimentos_fornecedores_periodo')
     def test_listar_notas_omie_api(self, mock_listar):
@@ -315,6 +332,40 @@ class OmieAPITestCase(TestCase):
         data_get = resp_get.json()
         self.assertTrue(data_get['configurado'])
         self.assertTrue(data_get['app_key_mascarada'].startswith('NOVA'))
+
+    def test_importar_nota_com_item_invalido_faz_rollback_completo(self):
+        prod = Produto.objects.create(
+            descricao='PAPEL ROLLBACK', tipo_produto='PAPEL', unidade_medida='M',
+            quantidade_base=Decimal('10.00'),
+        )
+        ordem = OrdemCompra.objects.create(status='PENDENTE')
+        self.client.force_login(self.user)
+        payload = {
+            'numero_nfe': 'NF-ROLL',
+            'fornecedor_nome': 'FORNECEDOR NOVO ROLLBACK',
+            'fornecedor_cnpj': '99.888.777/0001-66',
+            'ordem_compra_id': ordem.id,
+            'itens': [
+                {'descricao_omie': 'ok', 'quantidade': 5, 'valor_unitario': 1,
+                 'acao': 'vincular', 'produto_id': prod.id},
+                {'descricao_omie': 'ruim', 'quantidade': 0, 'valor_unitario': 1,
+                 'acao': 'vincular', 'produto_id': prod.id},
+            ],
+        }
+        resp = self.client.post(
+            reverse('api_v1:omie_importar', kwargs={'id_receb': 7777}),
+            payload, content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.json()['ok'])
+
+        prod.refresh_from_db()
+        ordem.refresh_from_db()
+        self.assertEqual(prod.quantidade_base, Decimal('10.00'))
+        self.assertEqual(ordem.status, 'PENDENTE')
+        self.assertFalse(Movimentacao.objects.filter(produto=prod).exists())
+        self.assertFalse(ImportacaoNFe.objects.filter(n_cod_nota_ent=7777).exists())
+        self.assertFalse(Fornecedor.objects.filter(nome='FORNECEDOR NOVO ROLLBACK').exists())
 
     def test_importar_nota_omie_api_sucesso(self):
         # Produto existente
@@ -604,7 +655,8 @@ class OmieAPITestCase(TestCase):
         self.assertEqual(resp_get.status_code, 200)
         self.assertEqual(resp_get.json()['mapa']['cod:cx-caneta-10']['fator_conversao'], 10.0)
 
-    def test_consultar_danfe_api(self):
+    @patch.object(OmieClient, 'consultar_danfe', return_value=None)
+    def test_consultar_danfe_api(self, _mock_danfe):
         self.client.force_login(self.user)
         url_danfe = reverse('api_v1:omie_danfe')
 

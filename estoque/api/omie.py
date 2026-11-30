@@ -8,7 +8,8 @@ from decimal import Decimal, InvalidOperation
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
 from django.core.cache import cache
-from django.db import transaction
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -28,9 +29,26 @@ from notifications.events import NFE_RECEIVED, notify_nfe_received
 from notifications.models import NotificationLog
 
 from ..services.omie_client import OmieAPIError, OmieClient, OmieConfigError, limpar_cnpj
-from ..views.helpers import exigir_admin_json, json_erro, json_ok
+from ..views.helpers import PERFIS_OPERACIONAIS, exigir_admin_json, json_erro, json_ok, usuario_tem_perfil
 
 logger = logging.getLogger(__name__)
+
+
+class _ErroImportacao(Exception):
+    """Erro de validação durante a importação; força rollback da transação."""
+
+    def __init__(self, mensagem, status=400, codigo='VALIDACAO'):
+        super().__init__(mensagem)
+        self.mensagem = mensagem
+        self.status = status
+        self.codigo = codigo
+
+
+def _exigir_operacional_json(request):
+    """Exige perfil operacional (Admin/Gestor/Operador) e sempre responde em JSON."""
+    if usuario_tem_perfil(request.user, PERFIS_OPERACIONAIS):
+        return None
+    return json_erro('Permissão negada.', status=403, codigo='PERMISSAO_NEGADA')
 
 
 def _formatar_data_omie(data_str: str) -> str:
@@ -410,10 +428,17 @@ def sincronizar_omie_api(request):
     Executa a sincronização ativa com a API Omie para o período especificado (padrão 30 dias),
     atualizando o carimbo de último sync na ConfiguracaoOmie.
     """
+    if request.method != 'POST':
+        return json_erro('Método não permitido.', status=405)
+
+    perm_error = _exigir_operacional_json(request)
+    if perm_error:
+        return perm_error
+
     dias = 30
     data_inicio_raw = ''
     data_fim_raw = ''
-    if request.method == 'POST' and request.body:
+    if request.body:
         try:
             body = json.loads(request.body)
             dias = int(body.get('dias', 30))
@@ -456,9 +481,9 @@ def sincronizar_omie_api(request):
         return json_erro(str(exc), codigo='OMIE_NAO_CONFIGURADO', status=400)
     except OmieAPIError as exc:
         return json_erro(f'Erro na API Omie: {exc.descricao}', codigo='OMIE_API_ERROR', status=502)
-    except Exception as exc:
-        logger.exception('Erro ao sincronizar com Omie: %s', exc)
-        return json_erro(f'Falha ao sincronizar: {exc}', status=500)
+    except Exception:
+        logger.exception('Erro ao sincronizar com Omie')
+        return json_erro('Falha ao sincronizar com a Omie. Tente novamente.', status=500, codigo='ERRO_INTERNO')
 
     todas_notas = resumo.get('notas', [])
     ids_receb = [n['id_receb'] for n in todas_notas if n.get('id_receb')]
@@ -469,17 +494,18 @@ def sincronizar_omie_api(request):
     novas_notas = [n for n in todas_notas if n.get('id_receb') not in importadas_ids]
 
     # Disparar notificações para novas notas recebidas que ainda não foram alertadas
+    ja_notificadas = {
+        (str(num), str(forn))
+        for num, forn in NotificationLog.objects.filter(event=NFE_RECEIVED).values_list(
+            'payload__data__numero_nfe', 'payload__data__fornecedor',
+        )
+    } if novas_notas else set()
     for n in novas_notas:
         num = n.get('numero_nfe') or ''
         forn = n.get('fornecedor_nome') or ''
         v_tot = n.get('valor_total') or 0
         chv = n.get('chave_nfe') or ''
-        ja_notificada = NotificationLog.objects.filter(
-            event=NFE_RECEIVED,
-            payload__data__numero_nfe=str(num),
-            payload__data__fornecedor=str(forn),
-        ).exists()
-        if not ja_notificada:
+        if (str(num), str(forn)) not in ja_notificadas:
             try:
                 notify_nfe_received(
                     numero_nfe=str(num),
@@ -487,6 +513,7 @@ def sincronizar_omie_api(request):
                     valor_total=v_tot,
                     chave_nfe=str(chv),
                 )
+                ja_notificadas.add((str(num), str(forn)))
             except Exception as notif_err:
                 logger.warning('Falha ao enviar notificação de nova NF-e %s: %s', num, notif_err)
 
@@ -548,6 +575,10 @@ def importar_nota_omie_api(request, id_receb: int):
     if request.method != 'POST':
         return json_erro('Método não permitido.', status=405)
 
+    perm_error = _exigir_operacional_json(request)
+    if perm_error:
+        return perm_error
+
     try:
         data = json.loads(request.body)
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -570,21 +601,7 @@ def importar_nota_omie_api(request, id_receb: int):
     chave_nfe = str(data.get('chave_nfe', '')).strip()
     ordem_compra_id = data.get('ordem_compra_id')
 
-    # Tentar localizar ou criar Fornecedor correspondente no SGE
-    fornecedor_obj = None
     cnpj_limpo = limpar_cnpj(fornecedor_cnpj) if fornecedor_cnpj else ''
-    if cnpj_limpo:
-        fornecedor_obj = Fornecedor.objects.filter(cnpj__icontains=cnpj_limpo).first()
-    if not fornecedor_obj and fornecedor_nome:
-        fornecedor_obj = Fornecedor.objects.filter(nome__iexact=fornecedor_nome).first()
-    if not fornecedor_obj and fornecedor_nome:
-        try:
-            fornecedor_obj = Fornecedor.objects.create(
-                nome=fornecedor_nome[:200],
-                cnpj=fornecedor_cnpj[:18],
-            )
-        except Exception:
-            fornecedor_obj = None
 
     movimentacoes_criadas = 0
     descricoes_importadas = []
@@ -593,10 +610,21 @@ def importar_nota_omie_api(request, id_receb: int):
     try:
         with transaction.atomic():
             if ImportacaoNFe.objects.filter(n_cod_nota_ent=id_receb).exists():
-                return json_erro(
+                raise _ErroImportacao(
                     f'A NF-e #{id_receb} já foi importada anteriormente.',
                     codigo='JA_IMPORTADO',
-                    status=400,
+                )
+
+            # Localizar ou criar Fornecedor correspondente (dentro da transação)
+            fornecedor_obj = None
+            if cnpj_limpo:
+                fornecedor_obj = Fornecedor.objects.filter(cnpj__icontains=cnpj_limpo).first()
+            if not fornecedor_obj and fornecedor_nome:
+                fornecedor_obj = Fornecedor.objects.filter(nome__iexact=fornecedor_nome).first()
+            if not fornecedor_obj and fornecedor_nome:
+                fornecedor_obj = Fornecedor.objects.create(
+                    nome=fornecedor_nome[:200],
+                    cnpj=fornecedor_cnpj[:18],
                 )
 
             # Se vinculada a uma Ordem de Compra existente
@@ -614,7 +642,7 @@ def importar_nota_omie_api(request, id_receb: int):
                             ordem_compra_obj.id,
                         )
                 except OrdemCompra.DoesNotExist:
-                    return json_erro(f'Ordem de Compra #{ordem_compra_id} não encontrada.', status=404)
+                    raise _ErroImportacao(f'Ordem de Compra #{ordem_compra_id} não encontrada.', status=404)
 
             for it in itens:
                 acao = it.get('acao', 'vincular')
@@ -622,10 +650,10 @@ def importar_nota_omie_api(request, id_receb: int):
                 try:
                     qtd_dec = Decimal(str(qtd_raw))
                 except (InvalidOperation, TypeError, ValueError):
-                    return json_erro(f'Quantidade inválida para o item "{it.get("descricao_omie", "")}".')
+                    raise _ErroImportacao(f'Quantidade inválida para o item "{it.get("descricao_omie", "")}".')
 
                 if qtd_dec <= 0:
-                    return json_erro(f'Quantidade deve ser maior que zero para o item "{it.get("descricao_omie", "")}".')
+                    raise _ErroImportacao(f'Quantidade deve ser maior que zero para o item "{it.get("descricao_omie", "")}".')
 
                 val_unit_raw = it.get('valor_unitario')
                 try:
@@ -641,7 +669,7 @@ def importar_nota_omie_api(request, id_receb: int):
                 except (InvalidOperation, TypeError, ValueError):
                     fator_dec = Decimal('1.0')
 
-                qtd_efetiva = qtd_dec * fator_dec
+                qtd_efetiva = (qtd_dec * fator_dec).quantize(Decimal('0.01'))
                 custo_unit_efetivo = (val_unit_dec / fator_dec) if (val_unit_dec > 0 and fator_dec > 0) else val_unit_dec
 
                 if acao == 'criar':
@@ -686,11 +714,11 @@ def importar_nota_omie_api(request, id_receb: int):
                 else:
                     prod_id = it.get('produto_id')
                     if not prod_id:
-                        return json_erro(f'Selecione um produto do SGE para o item "{it.get("descricao_omie", "")}".')
+                        raise _ErroImportacao(f'Selecione um produto do SGE para o item "{it.get("descricao_omie", "")}".')
                     try:
                         produto = Produto.objects.select_for_update().get(pk=prod_id)
                     except Produto.DoesNotExist:
-                        return json_erro(f'Produto #{prod_id} não encontrado no SGE.', status=404)
+                        raise _ErroImportacao(f'Produto #{prod_id} não encontrado no SGE.', status=404)
 
                     # Atualizar preço de custo se marcado
                     if it.get('atualizar_custo') and custo_unit_efetivo > 0 and produto.preco_custo != custo_unit_efetivo:
@@ -775,7 +803,16 @@ def importar_nota_omie_api(request, id_receb: int):
             movimentacoes_criadas=movimentacoes_criadas,
             ordem_compra_id=ordem_compra_obj.id if ordem_compra_obj else None,
         )
-    except Exception as exc:
-        logger.exception('Erro ao importar itens da NF-e Omie: %s', exc)
-        return json_erro(f'Falha ao importar itens da NF-e: {exc}')
+    except _ErroImportacao as exc:
+        return json_erro(exc.mensagem, status=exc.status, codigo=exc.codigo)
+    except ValidationError as exc:
+        return json_erro('Dados inválidos: ' + '; '.join(exc.messages))
+    except IntegrityError:
+        return json_erro(
+            f'A NF-e #{id_receb} já foi importada anteriormente.',
+            codigo='JA_IMPORTADO',
+        )
+    except Exception:
+        logger.exception('Erro ao importar itens da NF-e Omie')
+        return json_erro('Falha ao importar itens da NF-e. Nenhuma alteração foi gravada.', status=500, codigo='ERRO_INTERNO')
 

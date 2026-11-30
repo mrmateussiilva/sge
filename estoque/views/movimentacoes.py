@@ -154,21 +154,28 @@ def registrar_movimentacao(request):
 
 @login_required
 def excluir_movimentacao(request, id):
+    if request.method != 'POST':
+        return json_erro('Exclusão deve usar POST.', status=405)
+    if not request.user.is_superuser:
+        if requisicao_htmx(request):
+            return HttpResponse('Permissão negada.', status=403)
+        return json_erro('Permissão negada.', status=403, codigo='PERMISSAO_NEGADA')
+
     mov = get_object_or_404(Movimentacao, id=id)
     if request.method == 'POST':
-        if not request.user.is_superuser:
-            if requisicao_htmx(request):
-                return HttpResponse('Permissão negada.', status=403)
-            return json_erro('Permissão negada.', status=403, codigo='PERMISSAO_NEGADA')
-
         with transaction.atomic():
             produto = Produto.objects.select_for_update().get(pk=mov.produto.pk)
             saldo_anterior = produto.quantidade_base
             if mov.tipo == 'ENTRADA':
+                if produto.quantidade_base < mov.quantidade:
+                    msg = 'Não é possível excluir: o saldo atual é menor que a entrada e ficaria negativo.'
+                    if requisicao_htmx(request):
+                        return HttpResponse(msg, status=400)
+                    return json_erro(msg, codigo='SALDO_INSUFICIENTE')
                 produto.quantidade_base -= mov.quantidade
             else:
                 produto.quantidade_base += mov.quantidade
-            produto.save()
+            produto.save(update_fields=['quantidade_base'])
             mov._permitir_exclusao_interna = True
             descricao = f'{mov.get_tipo_display()} de {mov.quantidade} de {mov.produto.descricao}'
             mov.delete()
