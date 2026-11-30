@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Tags, Plus, Search, Trash2, Edit2, AlertCircle } from 'lucide-react'
+import { Tags, Plus, Search, Trash2, Edit2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Modal } from '@/components/ui/modal'
+import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
 import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
 import type { CategoriaItem } from '@/types'
 
@@ -221,42 +221,18 @@ export function CategoriasPage() {
       />
 
       {/* Modal Confirmação de Exclusão */}
-      <Modal
+      <ConfirmDeleteModal
         isOpen={Boolean(categoriaParaExcluir)}
         onClose={() => setCategoriaParaExcluir(null)}
-        title={
-          <div className="flex items-center gap-2 text-destructive">
-            <AlertCircle className="w-5 h-5" />
-            <span>Excluir Categoria</span>
-          </div>
-        }
+        onConfirm={confirmarExclusao}
+        isPending={excluirMutation.isPending}
+        title="Excluir Categoria"
         description="Esta ação removerá a categoria do catálogo. Se houver produtos associados, o sistema impedirá a exclusão para preservar a integridade dos dados."
-        maxWidth="sm"
+        confirmLabel="Excluir Categoria"
       >
-        <div className="space-y-4">
-          <p className="text-sm">
-            Deseja realmente excluir a categoria{' '}
-            <strong className="text-foreground">{categoriaParaExcluir?.nome}</strong>?
-          </p>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-            <Button
-              variant="outline"
-              onClick={() => setCategoriaParaExcluir(null)}
-              disabled={excluirMutation.isPending}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmarExclusao}
-              disabled={excluirMutation.isPending}
-            >
-              {excluirMutation.isPending ? 'Excluindo...' : 'Excluir Categoria'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        Deseja realmente excluir a categoria{' '}
+        <strong className="text-foreground">{categoriaParaExcluir?.nome}</strong>?
+      </ConfirmDeleteModal>
     </div>
   )
 }

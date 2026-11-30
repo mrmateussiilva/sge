@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
-import { Outlet } from 'react-router-dom'
+import { useState, useEffect, Suspense } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { Toaster } from 'sonner'
 import { Sidebar } from './Sidebar'
 import { Navbar } from './Navbar'
@@ -9,7 +10,16 @@ import { useAuth } from '@/hooks/useAuth'
 import { X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
+function PageLoadingFallback() {
+  return (
+    <div className="flex items-center justify-center min-h-[50vh]">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+    </div>
+  )
+}
+
 export function AppLayout() {
+  const location = useLocation()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const { isLoading, isError } = useAuth()
@@ -95,7 +105,11 @@ export function AppLayout() {
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
         <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto animate-in fade-in-50 duration-200">
-          <Outlet />
+          <ErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<PageLoadingFallback />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
 

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Truck, Plus, Search, Trash2, Edit2, AlertCircle, Phone, Mail } from 'lucide-react'
+import { Truck, Plus, Search, Trash2, Edit2, Phone, Mail } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Modal } from '@/components/ui/modal'
+import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
 import { FornecedorFormModal } from '@/components/fornecedores/FornecedorFormModal'
 import type { FornecedorItem } from '@/types'
 
@@ -212,42 +212,18 @@ export function FornecedoresPage() {
       />
 
       {/* Modal Confirmação de Exclusão */}
-      <Modal
+      <ConfirmDeleteModal
         isOpen={Boolean(fornecedorParaExcluir)}
         onClose={() => setFornecedorParaExcluir(null)}
-        title={
-          <div className="flex items-center gap-2 text-destructive">
-            <AlertCircle className="w-5 h-5" />
-            <span>Excluir Fornecedor</span>
-          </div>
-        }
+        onConfirm={confirmarExclusao}
+        isPending={excluirMutation.isPending}
+        title="Excluir Fornecedor"
         description="Esta ação removerá o parceiro do cadastro. Se houver matérias-primas associadas a ele, o sistema bloqueará a exclusão para manter a rastreabilidade do estoque."
-        maxWidth="sm"
+        confirmLabel="Excluir Fornecedor"
       >
-        <div className="space-y-4">
-          <p className="text-sm">
-            Deseja realmente excluir o fornecedor{' '}
-            <strong className="text-foreground">{fornecedorParaExcluir?.nome}</strong>?
-          </p>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-            <Button
-              variant="outline"
-              onClick={() => setFornecedorParaExcluir(null)}
-              disabled={excluirMutation.isPending}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmarExclusao}
-              disabled={excluirMutation.isPending}
-            >
-              {excluirMutation.isPending ? 'Excluindo...' : 'Excluir Fornecedor'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        Deseja realmente excluir o fornecedor{' '}
+        <strong className="text-foreground">{fornecedorParaExcluir?.nome}</strong>?
+      </ConfirmDeleteModal>
     </div>
   )
 }

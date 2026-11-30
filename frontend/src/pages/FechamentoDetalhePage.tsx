@@ -22,7 +22,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Modal } from '@/components/ui/modal'
+import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
 
 export function FechamentoDetalhePage() {
   const { id } = useParams<{ id: string }>()
@@ -313,42 +313,17 @@ export function FechamentoDetalhePage() {
       </div>
 
       {/* Modal Confirmação de Exclusão */}
-      <Modal
+      <ConfirmDeleteModal
         isOpen={modalExcluirAberto}
         onClose={() => setModalExcluirAberto(false)}
-        title={
-          <div className="flex items-center gap-2 text-destructive">
-            <Trash2 className="w-5 h-5" />
-            <span>Excluir Fechamento Histórico</span>
-          </div>
-        }
+        onConfirm={() => excluirMutation.mutate()}
+        isPending={excluirMutation.isPending}
+        title="Excluir Fechamento Histórico"
         description="Atenção: esta ação apagará permanentemente o snapshot congelado deste período. O período voltará a ficar disponível para um novo freeze se necessário."
-        maxWidth="sm"
       >
-        <div className="space-y-4">
-          <p className="text-sm">
-            Confirma a exclusão definitiva do fechamento de{' '}
-            <strong className="text-foreground">{fechamento.periodo_formatado}</strong>?
-          </p>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-            <Button
-              variant="outline"
-              onClick={() => setModalExcluirAberto(false)}
-              disabled={excluirMutation.isPending}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => excluirMutation.mutate()}
-              disabled={excluirMutation.isPending}
-            >
-              {excluirMutation.isPending ? 'Excluindo...' : 'Confirmar Exclusão'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        Confirma a exclusão definitiva do fechamento de{' '}
+        <strong className="text-foreground">{fechamento.periodo_formatado}</strong>?
+      </ConfirmDeleteModal>
     </div>
   )
 }

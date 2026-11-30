@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowDownRight, ArrowUpRight, AlertCircle, CheckCircle2, Loader2, ScanBarcode } from 'lucide-react'
@@ -8,8 +8,11 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { api } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
-import { BarcodeScannerModal } from '@/components/common/BarcodeScannerModal'
 import type { ProdutoItem } from '@/types'
+
+const BarcodeScannerModal = lazy(() =>
+  import('@/components/common/BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal }))
+)
 
 interface ProdutoSimples {
   id: number
@@ -239,6 +242,8 @@ export function MovimentacaoModal({
               </Button>
             )}
           </div>
+          {scannerOpen && (
+          <Suspense fallback={null}>
           <BarcodeScannerModal
             isOpen={scannerOpen}
             onClose={() => setScannerOpen(false)}
@@ -258,6 +263,8 @@ export function MovimentacaoModal({
                 .catch(() => toast.error('Falha ao consultar insumo pelo código escaneado.'))
             }}
           />
+          </Suspense>
+          )}
           {produtoPadrao ? (
             <div className="p-3 bg-muted/40 rounded-lg border border-border flex items-center justify-between">
               <div>

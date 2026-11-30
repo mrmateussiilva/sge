@@ -24,6 +24,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Modal } from '@/components/ui/modal'
+import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
 import { MovimentacaoModal } from '@/components/movimentacoes/MovimentacaoModal'
 import { ProdutoFormModal } from '@/components/produtos/ProdutoFormModal'
 import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
@@ -58,6 +59,7 @@ export function ProdutosPage() {
 
   const [produtoExcluindo, setProdutoExcluindo] = useState<ProdutoItem | null>(null)
   const [confirmacaoExcluirTexto, setConfirmacaoExcluirTexto] = useState('')
+  const [confirmandoRemoverCategoria, setConfirmandoRemoverCategoria] = useState(false)
 
   // Sincroniza debouncedBusca na URL sem poluir o histórico
   useEffect(() => {
@@ -359,11 +361,7 @@ export function ProdutosPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                if (window.confirm(`Deseja desvincular a categoria de ${selecionados.length} produto(s) selecionado(s)?`)) {
-                  acaoEmMassaMutation.mutate({ ids: selecionados, acao: 'remover_categoria' })
-                }
-              }}
+              onClick={() => setConfirmandoRemoverCategoria(true)}
               disabled={acaoEmMassaMutation.isPending}
               className="gap-1.5 text-xs text-muted-foreground hover:text-destructive hover:border-destructive/30"
             >
@@ -721,6 +719,24 @@ export function ProdutosPage() {
           refetch()
         }}
       />
+
+      {/* Confirmação da desvinculação de categoria em massa */}
+      <ConfirmDeleteModal
+        isOpen={confirmandoRemoverCategoria}
+        onClose={() => setConfirmandoRemoverCategoria(false)}
+        onConfirm={() =>
+          acaoEmMassaMutation.mutate(
+            { ids: selecionados, acao: 'remover_categoria' },
+            { onSettled: () => setConfirmandoRemoverCategoria(false) }
+          )
+        }
+        isPending={acaoEmMassaMutation.isPending}
+        title="Remover categoria"
+        description="A categoria será desvinculada dos produtos selecionados. Os produtos não serão excluídos."
+        confirmLabel="Remover categoria"
+      >
+        Deseja desvincular a categoria de <strong>{selecionados.length}</strong> produto(s) selecionado(s)?
+      </ConfirmDeleteModal>
 
       {/* Modal de Confirmação de Exclusão Segura */}
       <Modal

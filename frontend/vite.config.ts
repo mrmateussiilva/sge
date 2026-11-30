@@ -33,17 +33,15 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('react') || id.includes('react-dom') || id.includes('react-router')) {
-              return 'vendor-react'
-            }
-            if (id.includes('@tanstack/react-query')) {
-              return 'vendor-query'
-            }
-            if (id.includes('lucide-react')) {
-              return 'vendor-icons'
-            }
+          if (!id.includes('node_modules')) return
+          // Casa por pasta do pacote: includes('react') capturaria lucide-react,
+          // @tanstack/react-query, react-hook-form etc. e anularia os outros chunks.
+          if (/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) {
+            return 'vendor-react'
           }
+          if (id.includes('node_modules/@tanstack/')) return 'vendor-query'
+          if (id.includes('node_modules/lucide-react/')) return 'vendor-icons'
+          if (id.includes('node_modules/html5-qrcode/')) return 'vendor-scanner'
         },
       },
     },
