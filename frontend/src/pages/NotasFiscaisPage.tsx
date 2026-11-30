@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useUrlParam } from '@/hooks/useUrlParam'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   FileText,
@@ -54,10 +55,13 @@ function formatarCNPJ(cnpj: string): string {
 }
 
 export function NotasFiscaisPage() {
-  const [diasSelecionados, setDiasSelecionados] = useState(30)
-  const [dataInicio, setDataInicio] = useState('')
-  const [dataFim, setDataFim] = useState('')
-  const [busca, setBusca] = useState('')
+  // Filtros na URL (link compartilhável, sobrevive ao F5)
+  const [diasParam, setDiasParam] = useUrlParam('dias', '30')
+  const [dataInicio, setDataInicio] = useUrlParam('data_inicio')
+  const [dataFim, setDataFim] = useUrlParam('data_fim')
+  const [busca, setBusca] = useUrlParam('busca')
+  const diasSelecionados = Number.isNaN(Number(diasParam)) ? 30 : Number(diasParam)
+  const setDiasSelecionados = (dias: number) => setDiasParam(String(dias))
   const [abaAtiva, setAbaAtiva] = useState<'lista' | 'graficos'>('lista')
   const [notasExpandidas, setNotasExpandidas] = useState<Record<number, boolean>>({})
   const [chaveCopiada, setChaveCopiada] = useState<string | null>(null)

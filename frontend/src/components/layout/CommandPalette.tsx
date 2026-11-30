@@ -50,7 +50,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const debouncedBusca = useDebounce(busca, 250)
+  const debouncedBusca = useDebounce(busca, 350)
 
   // Foco no input ao abrir
   useEffect(() => {

@@ -1,5 +1,6 @@
-import { useState } from 'react'
 import type { LogsResponse } from '@/types'
+import { useSearchParams } from 'react-router-dom'
+import { useUrlParam } from '@/hooks/useUrlParam'
 import { QueryError } from '@/components/common/QueryError'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -19,9 +20,13 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 
 export function LogsPage() {
-  const [pagina, setPagina] = useState(1)
-  const [busca, setBusca] = useState('')
-  const [acaoFiltro, setAcaoFiltro] = useState('')
+  const [paginaParam, setPaginaParam] = useUrlParam('page', '1')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const busca = searchParams.get('busca') ?? ''
+  const acaoFiltro = searchParams.get('acao') ?? ''
+  const pagina = Math.max(1, Number(paginaParam) || 1)
+  const setPagina = (valor: number | ((atual: number) => number)) =>
+    setPaginaParam(String(typeof valor === 'function' ? valor(pagina) : valor))
   const debouncedBusca = useDebounce(busca, 350)
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
@@ -47,14 +52,26 @@ export function LogsPage() {
   }
   const acoesDisponiveis = data?.acoes_disponiveis || []
 
+  // Uma única atualização da URL: setSearchParams não enfileira chamadas seguidas
+  function atualizarFiltro(chave: 'busca' | 'acao', valor: string) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (valor) next.set(chave, valor)
+        else next.delete(chave)
+        next.delete('page')
+        return next
+      },
+      { replace: true }
+    )
+  }
+
   function handleBuscaChange(valor: string) {
-    setBusca(valor)
-    setPagina(1)
+    atualizarFiltro('busca', valor)
   }
 
   function handleAcaoChange(acao: string) {
-    setAcaoFiltro(acao)
-    setPagina(1)
+    atualizarFiltro('acao', acao)
   }
 
   function renderAcaoBadge(acao: string) {
