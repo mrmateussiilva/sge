@@ -133,4 +133,18 @@ describe('DataTable', () => {
     )
     expect(onChange).toHaveBeenCalledWith([99, 1, 2])
   })
+
+  it('mobileCell substitui o conteúdo só no card; align alinha coluna não numérica', () => {
+    const cols: Column<Item>[] = [
+      { key: 'nome', header: 'Nome', mobile: 'primary', cell: (r) => `#${r.id}`, mobileCell: (r) => `Ordem #${r.id}` },
+      { key: 'acoes', header: 'Ações', align: 'right', mobile: 'actions', cell: () => <span>ver</span> },
+    ]
+    render(<DataTable columns={cols} rows={rows} rowKey={(r) => r.id} ariaLabel="Itens" />)
+    const tabela = screen.getByRole('table')
+    expect(within(tabela).getByText('#1')).toBeInTheDocument()
+    expect(within(tabela).queryByText('Ordem #1')).toBeNull()
+    expect(within(screen.getByRole('list')).getByText('Ordem #1')).toBeInTheDocument()
+    expect(within(tabela).getByRole('columnheader', { name: 'Ações' })).toHaveClass('text-right')
+    expect(within(tabela).getAllByText('ver')[0].closest('td')).toHaveClass('text-right')
+  })
 })

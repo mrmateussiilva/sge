@@ -10,6 +10,10 @@ export interface Column<T> {
   sortKey?: string
   /** Valores numéricos: direita + algarismos tabulares. */
   numeric?: boolean
+  /** Alinhamento da coluna (numeric implica 'right'). */
+  align?: 'left' | 'right' | 'center'
+  /** Conteúdo alternativo no card mobile (ex.: título "Ordem #12" em vez de "#12"). */
+  mobileCell?: (row: T) => React.ReactNode
   nowrap?: boolean
   className?: string
   /**
@@ -43,6 +47,12 @@ interface DataTableProps<T> {
   selection?: Selection<T>
   stickyHeader?: boolean
   maxHeight?: string
+}
+
+const ALINHAMENTO = { left: undefined, right: 'text-right', center: 'text-center' } as const
+
+function alinhamento<T>(c: Column<T>) {
+  return c.align ?? (c.numeric ? 'right' : 'left')
 }
 
 const INTERATIVO = 'button, a, input, select, textarea, label'
@@ -127,7 +137,7 @@ export function DataTable<T>({
                   sort={sort}
                   direction={direction}
                   onSort={onSort}
-                  align={c.numeric ? 'right' : 'left'}
+                  align={alinhamento(c)}
                   className={c.className}
                 >
                   {c.header}
@@ -163,7 +173,12 @@ export function DataTable<T>({
                     </Td>
                   )}
                   {columns.map((c) => (
-                    <Td key={c.key} numeric={c.numeric} nowrap={c.nowrap} className={c.className}>
+                    <Td
+                      key={c.key}
+                      numeric={c.numeric}
+                      nowrap={c.nowrap}
+                      className={cn(ALINHAMENTO[alinhamento(c)], c.className)}
+                    >
                       {c.cell(row)}
                     </Td>
                   ))}
@@ -200,7 +215,7 @@ export function DataTable<T>({
                 )}
                 <div className="min-w-0 flex-1 space-y-0.5 font-medium text-foreground">
                   {titulo.map((c) => (
-                    <div key={c.key}>{c.cell(row)}</div>
+                    <div key={c.key}>{(c.mobileCell ?? c.cell)(row)}</div>
                   ))}
                 </div>
               </div>
@@ -212,7 +227,7 @@ export function DataTable<T>({
                       <dt className="text-muted-foreground">
                         {c.mobileLabel ?? (typeof c.header === 'string' ? c.header : '')}
                       </dt>
-                      <dd className="text-foreground break-words">{c.cell(row)}</dd>
+                      <dd className="text-foreground break-words">{(c.mobileCell ?? c.cell)(row)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -221,7 +236,7 @@ export function DataTable<T>({
               {acoes.length > 0 && (
                 <div className="flex items-center justify-end gap-2 pt-1">
                   {acoes.map((c) => (
-                    <React.Fragment key={c.key}>{c.cell(row)}</React.Fragment>
+                    <React.Fragment key={c.key}>{(c.mobileCell ?? c.cell)(row)}</React.Fragment>
                   ))}
                 </div>
               )}

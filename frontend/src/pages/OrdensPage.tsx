@@ -1,59 +1,129 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { QueryError } from '@/components/common/QueryError'
-import { Link, useSearchParams } from 'react-router-dom'
+import { EmptyState, FetchingBar, TableSkeleton } from '@/components/common/QueryStates'
+import { Link } from 'react-router-dom'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { useDebounce } from '@/hooks/useDebounce'
-import {
-  FileSpreadsheet,
-  Plus,
-  Search,
-  Eye,
-  ChevronLeft,
-  ChevronRight,
-  Truck,
-  Loader2,
-} from 'lucide-react'
+import { useSearchInput } from '@/hooks/useSearchInput'
+import { useTableState } from '@/hooks/useTableState'
+import { FileSpreadsheet, Plus, Search, Eye } from 'lucide-react'
 import { api } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { Pagination } from '@/components/ui/pagination'
 import { OrdemFormModal } from '@/components/ordens/OrdemFormModal'
 import type { OrdemCompraItem, Paginacao } from '@/types'
 
+const PAGINACAO_VAZIA: Paginacao = {
+  pagina_atual: 1,
+  total_paginas: 1,
+  total_itens: 0,
+  tem_proxima: false,
+  tem_anterior: false,
+  itens_por_pagina: 25,
+}
+
+const VARIANTE_STATUS = {
+  RECEBIDA: 'success',
+  APROVADA: 'default',
+  PENDENTE: 'warning',
+  CANCELADA: 'destructive',
+} as const
+
+const COLUNAS: Column<OrdemCompraItem>[] = [
+  {
+    key: 'id',
+    header: 'Nº Ordem',
+    sortKey: 'id',
+    mobile: 'primary',
+    className: 'font-bold text-foreground',
+    cell: (ordem) => (
+      <Link to={`/ordens/${ordem.id}`} className="hover:text-primary transition-colors">
+        #{ordem.id}
+      </Link>
+    ),
+    mobileCell: (ordem) => (
+      <Link to={`/ordens/${ordem.id}`} className="font-bold text-base hover:text-primary transition-colors">
+        Ordem #{ordem.id}
+      </Link>
+    ),
+  },
+  {
+    key: 'fornecedor',
+    header: 'Fornecedor',
+    sortKey: 'fornecedor',
+    className: 'font-medium text-foreground',
+    cell: (ordem) => ordem.fornecedor?.nome || 'Sem fornecedor',
+  },
+  {
+    key: 'itens',
+    header: 'Itens',
+    sortKey: 'itens',
+    numeric: true,
+    className: 'text-muted-foreground text-xs',
+    cell: (ordem) => `${ordem.total_itens} item(ns)`,
+  },
+  {
+    key: 'valor',
+    header: 'Valor Total',
+    sortKey: 'valor',
+    numeric: true,
+    className: 'font-bold text-foreground font-mono',
+    cell: (ordem) => <span className="valor-sensivel">{ordem.valor_total_formatado}</span>,
+  },
+  {
+    key: 'data',
+    header: 'Data Criação',
+    sortKey: 'data',
+    nowrap: true,
+    className: 'text-muted-foreground text-xs',
+    cell: (ordem) => ordem.data_criacao_formatada,
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    sortKey: 'status',
+    cell: (ordem) => (
+      <Badge variant={VARIANTE_STATUS[ordem.status] ?? 'destructive'}>{ordem.status_display}</Badge>
+    ),
+  },
+  {
+    key: 'acoes',
+    header: 'Ações',
+    align: 'right',
+    mobile: 'actions',
+    cell: (ordem) => (
+      <Button asChild variant="ghost" size="sm" className="h-8 gap-1 text-xs">
+        <Link to={`/ordens/${ordem.id}`}>
+          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Detalhes</span>
+        </Link>
+      </Button>
+    ),
+  },
+]
+
 export function OrdensPage() {
   const [modalOpen, setModalOpen] = useState(false)
-  const [searchParams, setSearchParams] = useSearchParams()
+  const { page, sort, direction, setPage, setSort, update, searchParams } = useTableState({
+    defaultSort: 'data',
+    defaultDirection: 'desc',
+  })
 
   const status = searchParams.get('status') || ''
-  const page = Number(searchParams.get('page')) || 1
-
-  const [busca, setBusca] = useState(searchParams.get('busca') || '')
-  const debouncedBusca = useDebounce(busca, 350)
-
-  // Sincroniza busca na URL
-  useEffect(() => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (debouncedBusca) {
-          next.set('busca', debouncedBusca)
-        } else {
-          next.delete('busca')
-        }
-        return next
-      },
-      { replace: true }
-    )
-  }, [debouncedBusca, setSearchParams])
+  const busca = useSearchInput(searchParams.get('busca') || '', (valor) => update({ busca: valor }))
 
   const { data, isLoading, isFetching, refetch, isError, error } = useQuery({
-    queryKey: ['ordens', { busca: debouncedBusca, status, page }],
+    queryKey: ['ordens', { busca: busca.debounced, status, page, sort, direction }],
     queryFn: () => {
       const params = new URLSearchParams()
-      if (debouncedBusca) params.set('busca', debouncedBusca)
+      if (busca.debounced) params.set('busca', busca.debounced)
       if (status) params.set('status', status)
       params.set('page', String(page))
       params.set('page_size', '25')
+      params.set('sort', sort)
+      params.set('direction', direction)
       return api.get<{ ok: boolean; itens: OrdemCompraItem[]; paginacao: Paginacao }>(
         `/api/v1/ordens/?${params.toString()}`
       )
@@ -61,32 +131,7 @@ export function OrdensPage() {
     placeholderData: keepPreviousData,
   })
 
-  function handleStatusChange(novoStatus: string) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (novoStatus) {
-          next.set('status', novoStatus)
-        } else {
-          next.delete('status')
-        }
-        next.set('page', '1')
-        return next
-      },
-      { replace: true }
-    )
-  }
-
-  function handlePageChange(novaPagina: number) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.set('page', String(novaPagina))
-        return next
-      },
-      { replace: true }
-    )
-  }
+  const itens = data?.itens ?? []
 
   return (
     <div className="space-y-6">
@@ -114,11 +159,9 @@ export function OrdensPage() {
           <input
             type="text"
             placeholder="Buscar por fornecedor ou observação..."
-            value={busca}
-            onChange={(e) => {
-              setBusca(e.target.value)
-              handlePageChange(1)
-            }}
+            value={busca.value}
+            aria-label="Buscar ordens de compra"
+            onChange={(e) => busca.onChange(e.target.value)}
             className="w-full pl-9 pr-4 py-2 rounded-lg border border-input bg-card text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
         </div>
@@ -134,7 +177,8 @@ export function OrdensPage() {
           ].map((st) => (
             <button
               key={st.key}
-              onClick={() => handleStatusChange(st.key)}
+              onClick={() => update({ status: st.key })}
+              aria-pressed={status === st.key}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                 status === st.key
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
@@ -149,191 +193,38 @@ export function OrdensPage() {
 
       {/* Tabela de Ordens */}
       <Card>
-        {/* Barra de progresso sutil para re-fetches */}
-        <div
-          className={`h-0.5 rounded-t-xl transition-all duration-300 ${
-            isFetching && !isLoading ? 'bg-primary animate-pulse' : 'bg-transparent'
-          }`}
-        />
+        <FetchingBar active={isFetching && !isLoading} />
         <CardContent className="p-0">
           {isError && !data ? (
             <QueryError error={error} onRetry={() => refetch()} />
           ) : isLoading ? (
-            <div className="p-12 text-center text-sm text-muted-foreground space-y-2">
-              <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
-              <p>Carregando ordens de compra...</p>
-            </div>
-          ) : data?.itens?.length === 0 ? (
-            <div className="p-12 text-center space-y-3">
-              <FileSpreadsheet className="w-10 h-10 text-muted-foreground mx-auto" />
-              <p className="font-semibold text-base">Nenhuma ordem de compra encontrada</p>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Não há pedidos registrados com os filtros atuais.
-              </p>
-            </div>
+            <TableSkeleton rows={8} columns={6} />
+          ) : itens.length === 0 ? (
+            <EmptyState
+              icon={FileSpreadsheet}
+              title="Nenhuma ordem de compra encontrada"
+              description="Não há pedidos registrados com os filtros atuais."
+            />
           ) : (
-            <>
-              {/* Tabela Desktop */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs uppercase bg-muted/40 text-muted-foreground border-b border-border">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Nº Ordem</th>
-                      <th className="px-4 py-3 font-semibold">Fornecedor</th>
-                      <th className="px-4 py-3 font-semibold">Itens</th>
-                      <th className="px-4 py-3 font-semibold">Valor Total</th>
-                      <th className="px-4 py-3 font-semibold">Data Criação</th>
-                      <th className="px-4 py-3 font-semibold">Status</th>
-                      <th className="px-4 py-3 font-semibold text-right">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {data?.itens?.map((ordem) => (
-                      <tr key={ordem.id} className="hover:bg-muted/30 transition-colors group">
-                        <td className="px-4 py-3 font-bold text-foreground">
-                          <Link
-                            to={`/ordens/${ordem.id}`}
-                            className="hover:text-primary transition-colors"
-                          >
-                            #{ordem.id}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3 font-medium text-foreground">
-                          {ordem.fornecedor?.nome || 'Sem fornecedor'}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground text-xs">
-                          {ordem.total_itens} item(ns)
-                        </td>
-                        <td className="px-4 py-3 font-bold valor-sensivel text-foreground font-mono">
-                          {ordem.valor_total_formatado}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground whitespace-nowrap text-xs">
-                          {ordem.data_criacao_formatada}
-                        </td>
-                        <td className="px-4 py-3">
-                          <Badge
-                            variant={
-                              ordem.status === 'RECEBIDA'
-                                ? 'success'
-                                : ordem.status === 'APROVADA'
-                                ? 'default'
-                                : ordem.status === 'PENDENTE'
-                                ? 'warning'
-                                : 'destructive'
-                            }
-                          >
-                            {ordem.status_display}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Button asChild variant="ghost" size="sm" className="h-8 gap-1 text-xs">
-                            <Link to={`/ordens/${ordem.id}`}>
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Detalhes</span>
-                            </Link>
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Cards Mobile */}
-              <div className="block md:hidden divide-y divide-border">
-                {data?.itens?.map((ordem) => (
-                  <div key={ordem.id} className="p-4 space-y-3 bg-card">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <Link
-                          to={`/ordens/${ordem.id}`}
-                          className="font-bold text-base hover:text-primary transition-colors block"
-                        >
-                          Ordem #{ordem.id}
-                        </Link>
-                        <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                          <Truck className="w-3 h-3" />
-                          <span>{ordem.fornecedor?.nome || 'Sem fornecedor'}</span>
-                        </p>
-                      </div>
-
-                      <Badge
-                        variant={
-                          ordem.status === 'RECEBIDA'
-                            ? 'success'
-                            : ordem.status === 'APROVADA'
-                            ? 'default'
-                            : ordem.status === 'PENDENTE'
-                            ? 'warning'
-                            : 'destructive'
-                        }
-                      >
-                        {ordem.status_display}
-                      </Badge>
-                    </div>
-
-                    <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/40 text-xs">
-                      <div>
-                        <span className="text-[10px] uppercase font-bold text-muted-foreground block">
-                          Total ({ordem.total_itens} itens)
-                        </span>
-                        <span className="font-extrabold text-base valor-sensivel text-foreground font-mono">
-                          {ordem.valor_total_formatado}
-                        </span>
-                      </div>
-                      <span className="text-xs text-muted-foreground">
-                        {ordem.data_criacao_formatada}
-                      </span>
-                    </div>
-
-                    <div className="flex justify-end pt-1">
-                      <Button asChild size="sm" variant="outline" className="h-8 text-xs gap-1">
-                        <Link to={`/ordens/${ordem.id}`}>
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Ver Ordem Completa</span>
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Paginação */}
-              {data?.paginacao && data.paginacao.total_paginas > 1 && (
-                <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-muted/20 text-xs text-muted-foreground">
-                  <div>
-                    Página <strong>{data.paginacao.pagina_atual}</strong> de{' '}
-                    <strong>{data.paginacao.total_paginas}</strong> ({data.paginacao.total_itens} ordens)
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!data.paginacao.tem_anterior}
-                      onClick={() => handlePageChange(Math.max(page - 1, 1))}
-                      className="h-8 gap-1 text-xs"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      <span>Anterior</span>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!data.paginacao.tem_proxima}
-                      onClick={() => handlePageChange(page + 1)}
-                      className="h-8 gap-1 text-xs"
-                    >
-                      <span>Próxima</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
+            <DataTable
+              ariaLabel="Ordens de compra"
+              columns={COLUNAS}
+              rows={itens}
+              rowKey={(ordem) => ordem.id}
+              sort={sort}
+              direction={direction}
+              onSort={setSort}
+            />
           )}
         </CardContent>
       </Card>
+
+      <Pagination
+        paginacao={data?.paginacao ?? PAGINACAO_VAZIA}
+        onPage={setPage}
+        rotulo="ordens"
+        isLoading={isLoading}
+      />
 
       {/* Modal de Criação de Ordem */}
       <OrdemFormModal
