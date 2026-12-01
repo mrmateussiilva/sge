@@ -123,8 +123,32 @@ Para rodar os testes unitários e de integração do backend:
 uv run python manage.py test
 ```
 
-Para validar a tipagem e compilação do frontend:
+Para rodar os testes do frontend (Vitest + Testing Library) e validar tipagem/compilação:
 ```bash
 cd frontend
+npm test
 npm run build
 ```
+
+---
+
+## 🏷️ Lançamento de Versão
+
+> ⚠️ **Todo push na `main` dispara o deploy na VPS** (`.github/workflows/deploy.yml`: backup, `git pull`, `docker compose up -d --build` e health check). Só envie para a `main` o que já foi validado, de preferência via Pull Request (o CI roda testes Django, Vitest, build e `makemigrations --check`).
+
+Convenção de versionamento: [SemVer](https://semver.org/lang/pt-BR/) (`MAJOR.MINOR.PATCH`), com tags anotadas `vX.Y.Z`.
+
+1. **Validar**: `uv run python manage.py test`, `cd frontend && npm test && npm run build` e, se mexeu em infra, `docker compose up --build` conferindo o health check.
+2. **Atualizar a versão** nestes arquivos (mantenha todos iguais):
+   - `core/settings.py` → `APP_VERSION`
+   - `pyproject.toml` e `uv.lock` (entrada `sge-final`) → `version`
+   - `frontend/package.json` e `frontend/package-lock.json` (`npm version X.Y.Z --no-git-tag-version`)
+3. **Commit da release**: `chore(release): bump version to vX.Y.Z`
+4. **Tag anotada**, com mensagem no padrão `Release vX.Y.Z: resumo das mudanças`:
+   ```bash
+   git tag -a vX.Y.Z -m "Release vX.Y.Z: resumo das mudanças"
+   ```
+5. **Publicar** (dispara o deploy): `git push origin main && git push origin vX.Y.Z`
+6. **Conferir** o deploy no GitHub Actions e `GET /health/` (retorna `{"ok": true, "version": "X.Y.Z"}`).
+
+Antes do primeiro deploy de uma versão que exija novas variáveis de ambiente, atualize o `.env` da VPS (ver `.env.example`). Desde a v1.16.0 `OMIE_ENCRYPTION_KEY` é obrigatória em produção (gere com o comando indicado no `.env.example`).

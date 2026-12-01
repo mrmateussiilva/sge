@@ -162,6 +162,18 @@ STATICFILES_DIRS = [FRONTEND_DIST_DIR] if FRONTEND_DIST_DIR.exists() else []
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Cache compartilhado entre os workers do Gunicorn (o LocMemCache padrão é por processo, o que
+# enfraquece o limite de tentativas de login e o cache da Omie). Nos testes usa memória local.
+if _em_teste:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+            'LOCATION': os.getenv('DJANGO_CACHE_DIR', '/tmp/sge-django-cache'),
+        }
+    }
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,

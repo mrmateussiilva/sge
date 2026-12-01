@@ -9,7 +9,8 @@ services:
       - sqlite_data:/app/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=5).status == 200 else 1)"]
+      # Envia X-Forwarded-Proto para não cair no redirect HTTPS (SECURE_SSL_REDIRECT) em produção
+      test: ["CMD", "python", "-c", "import urllib.request,sys; r=urllib.request.Request('http://127.0.0.1:8000/health/', headers={'X-Forwarded-Proto':'https'}); sys.exit(0 if urllib.request.urlopen(r, timeout=5).status == 200 else 1)"]
       interval: 30s
       timeout: 10s
       retries: 3

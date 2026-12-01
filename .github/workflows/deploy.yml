@@ -40,7 +40,8 @@ jobs:
 
             echo "==> Verificando saúde da aplicação..."
             for tentativa in $(seq 1 30); do
-              if curl --fail --silent --show-error http://127.0.0.1:8000/health/; then
+              # X-Forwarded-Proto evita o redirect HTTPS (SECURE_SSL_REDIRECT) e valida o 200 real
+              if curl --fail --silent --show-error -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/health/; then
                 echo
                 echo "==> Health check OK!"
                 break
