@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Table, TBody, Td, THead, Th, Tr } from '@/components/ui/table'
 import { useUrlParam } from '@/hooks/useUrlParam'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -802,53 +803,44 @@ export function NotasFiscaisPage() {
                             </h4>
 
                             <div className="border border-border rounded-xl overflow-hidden overflow-x-auto">
-                              <table className="w-full text-xs text-left">
-                                <thead className="bg-muted/60 text-muted-foreground border-b border-border">
+                              <Table aria-label={`Itens da NF-e ${nota.numero_nfe || ''}`.trim()} className="text-xs">
+                                <THead>
                                   <tr>
-                                    <th className="py-2.5 px-3 font-semibold">Código</th>
-                                    <th className="py-2.5 px-3 font-semibold">Descrição do Insumo / Produto</th>
-                                    <th className="py-2.5 px-2 font-semibold">NCM</th>
-                                    <th className="py-2.5 px-2 font-semibold">CFOP</th>
-                                    <th className="py-2.5 px-3 font-semibold text-right">Qtd</th>
-                                    <th className="py-2.5 px-2 font-semibold">UN</th>
-                                    <th className="py-2.5 px-3 font-semibold text-right">Preço Unit.</th>
-                                    <th className="py-2.5 px-3 font-semibold text-right">Total Item</th>
+                                    <Th className="py-2.5 px-3">Código</Th>
+                                    <Th className="py-2.5 px-3">Descrição do Insumo / Produto</Th>
+                                    <Th className="py-2.5 px-2">NCM</Th>
+                                    <Th className="py-2.5 px-2">CFOP</Th>
+                                    <Th className="py-2.5 px-3" align="right">Qtd</Th>
+                                    <Th className="py-2.5 px-2">UN</Th>
+                                    <Th className="py-2.5 px-3" align="right">Preço Unit.</Th>
+                                    <Th className="py-2.5 px-3" align="right">Total Item</Th>
                                   </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border">
+                                </THead>
+                                <TBody>
                                   {nota.itens.map((it, idx) => (
-                                    <tr
-                                      key={`${it.codigo_produto}-${idx}`}
-                                      className="hover:bg-muted/30 transition-colors"
-                                    >
-                                      <td className="py-2 px-3 font-mono text-muted-foreground">
+                                    <Tr key={`${it.codigo_produto}-${idx}`}>
+                                      <Td className="py-2 px-3 font-mono text-muted-foreground">
                                         {it.codigo_produto || '-'}
-                                      </td>
-                                      <td className="py-2 px-3 font-medium text-foreground max-w-[280px] truncate">
+                                      </Td>
+                                      <Td className="py-2 px-3 font-medium text-foreground max-w-[280px] truncate">
                                         {it.descricao || 'Item sem descrição'}
-                                      </td>
-                                      <td className="py-2 px-2 font-mono text-muted-foreground">
-                                        {it.ncm || '-'}
-                                      </td>
-                                      <td className="py-2 px-2 font-mono text-muted-foreground">
-                                        {it.cfop || '-'}
-                                      </td>
-                                      <td className="py-2 px-3 text-right font-semibold text-foreground">
+                                      </Td>
+                                      <Td className="py-2 px-2 font-mono text-muted-foreground">{it.ncm || '-'}</Td>
+                                      <Td className="py-2 px-2 font-mono text-muted-foreground">{it.cfop || '-'}</Td>
+                                      <Td numeric className="py-2 px-3 font-semibold text-foreground">
                                         {it.quantidade}
-                                      </td>
-                                      <td className="py-2 px-2 text-muted-foreground">
-                                        {it.unidade || 'UN'}
-                                      </td>
-                                      <td className="py-2 px-3 text-right text-muted-foreground">
+                                      </Td>
+                                      <Td className="py-2 px-2 text-muted-foreground">{it.unidade || 'UN'}</Td>
+                                      <Td numeric className="py-2 px-3 text-muted-foreground">
                                         {formatarMoeda(it.preco_unitario)}
-                                      </td>
-                                      <td className="py-2 px-3 text-right font-bold text-foreground">
+                                      </Td>
+                                      <Td numeric className="py-2 px-3 font-bold text-foreground">
                                         {formatarMoeda(it.valor_total)}
-                                      </td>
-                                    </tr>
+                                      </Td>
+                                    </Tr>
                                   ))}
-                                </tbody>
-                              </table>
+                                </TBody>
+                              </Table>
                             </div>
                           </div>
                         ) : (

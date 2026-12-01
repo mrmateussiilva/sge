@@ -107,6 +107,12 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - **Busca com Debounce**: Em buscas de texto, use sempre `useDebounce(termo, 350)` para evitar sobrecarga de requisicoes ao backend.
 - **Transicoes Fluídas**: Em `useQuery` de tabelas com filtros/paginacao, utilize `placeholderData: keepPreviousData` e `isFetching` para feedback visual sutil sem apagar o conteudo da tela.
 - **Estado na URL**: Sincronize filtros e paginacao com `useSearchParams` sempre que fizer sentido para manter historico e permitir compartilhamento.
+- **Tabelas e listas**: use os componentes compartilhados em vez de copiar `<table>`:
+  - `components/ui/data-table.tsx` (`DataTable` + `Column`): tabela em `md+` e cards no mobile a partir das mesmas colunas (renderiza so um layout, via `useMediaQuery`); suporta ordenacao (`sortKey`/`onSort`), selecao em massa e linha clicavel por teclado. Valores numericos: `numeric: true` (direita + `tabular-nums`); a classe `valor-sensivel` vai dentro da celula.
+  - `components/ui/table.tsx` (`Table`, `Th`, `Td`...): so para tabelas pequenas de detalhe, sem cards.
+  - `components/ui/pagination.tsx` e `components/common/QueryStates.tsx` (`TableSkeleton`, `EmptyState`, `FetchingBar`); erros de consulta com `QueryError`.
+  - Listas paginadas: `useTableState` (pagina, `sort`, `direction` e filtros na URL; filtro/ordenacao voltam para a pagina 1) e `useSearchInput` para a busca; a ordenacao e feita no servidor (`sort`/`direction`, helper `ordenar_queryset` com whitelist em `estoque/views/helpers.py`). Listas pequenas sem paginacao: `useClientSort`.
+  - `setSearchParams` nao enfileira atualizacoes: mude filtro e pagina numa unica chamada (`update({...})`).
 - **Exclusoes Seguras**: Modais destrutivos devem exigir digitacao de confirmacao (ex: `EXCLUIR`) antes de habilitar a exclusao.
 - **Rotas SPA no Django (`core/urls.py`)**: Ao adicionar qualquer rota de primeiro nível no React Router (`frontend/src/App.tsx`), inclua imediatamente o prefixo correspondente na regex `spa_routes` em `core/urls.py` (`r'^(?:produtos|movimentacoes|ordens|notas-fiscais|...)(?:/.*)?$'`). Caso contrário, requisições diretas ou recarregamentos de página (F5) retornarão erro HTTP `404 Not Found` no Django.
 - Testes do frontend ficam ao lado do codigo (`*.test.ts(x)`), com setup em `frontend/src/test/setup.ts`. Ao mexer em `Modal`, `ConfirmDeleteModal`, `api/client.ts` ou hooks, rode `npm test`.
