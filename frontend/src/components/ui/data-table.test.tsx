@@ -1,0 +1,136 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { DataTable, type Column } from './data-table'
+
+interface Item {
+  id: number
+  nome: string
+  qtd: number
+}
+
+const rows: Item[] = [
+  { id: 1, nome: 'Papel', qtd: 10 },
+  { id: 2, nome: 'Tinta', qtd: 5 },
+]
+
+const columns: Column<Item>[] = [
+  { key: 'nome', header: 'Nome', sortKey: 'nome', cell: (r) => r.nome, mobile: 'primary' },
+  { key: 'qtd', header: 'Qtd', sortKey: 'qtd', numeric: true, cell: (r) => r.qtd },
+  { key: 'oculta', header: 'Oculta', cell: () => 'segredo-desktop', mobile: 'hidden' },
+  {
+    key: 'acoes',
+    header: '',
+    mobile: 'actions',
+    cell: (r) => <button>Editar {r.nome}</button>,
+  },
+]
+
+function setup(extra: Partial<React.ComponentProps<typeof DataTable<Item>>> = {}) {
+  return render(
+    <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} ariaLabel="Itens" {...extra} />
+  )
+}
+
+describe('DataTable', () => {
+  it('renderiza tabela com cabeçalhos e linhas', () => {
+    setup()
+    const tabela = screen.getByRole('table', { name: 'Itens' })
+    expect(within(tabela).getAllByRole('row')).toHaveLength(3)
+    expect(within(tabela).getByText('Papel')).toBeInTheDocument()
+    expect(within(tabela).getAllByText('segredo-desktop')).toHaveLength(2) // uma por linha
+  })
+
+  it('renderiza cards mobile: título, detalhes rotulados e ações; oculta colunas hidden', () => {
+    setup()
+    const lista = screen.getByRole('list', { name: 'Itens' })
+    const cards = within(lista).getAllByRole('listitem')
+    expect(cards).toHaveLength(2)
+    expect(within(cards[0]).getByText('Papel')).toBeInTheDocument()
+    expect(within(cards[0]).getByText('Qtd')).toBeInTheDocument() // rótulo do detalhe
+    expect(within(cards[0]).getByRole('button', { name: 'Editar Papel' })).toBeInTheDocument()
+    expect(within(cards[0]).queryByText('segredo-desktop')).toBeNull()
+  })
+
+  it('alinha colunas numéricas à direita', () => {
+    setup()
+    const tabela = screen.getByRole('table')
+    expect(within(tabela).getByRole('columnheader', { name: 'Qtd' })).toHaveClass('text-right')
+    expect(within(tabela).getByText('10')).toHaveClass('text-right', 'tabular-nums')
+  })
+
+  it('ordenação: aria-sort e onSort pelo cabeçalho', async () => {
+    const onSort = vi.fn()
+    setup({ sort: 'qtd', direction: 'desc', onSort })
+    const tabela = screen.getByRole('table')
+    expect(within(tabela).getByRole('columnheader', { name: /Qtd/ })).toHaveAttribute('aria-sort', 'descending')
+    await userEvent.click(within(tabela).getByRole('button', { name: /Nome/ }))
+    expect(onSort).toHaveBeenCalledWith('nome')
+  })
+
+  it('linha clicável: clique e Enter/Espaço ativam; botões internos não', async () => {
+    const onRowClick = vi.fn()
+    setup({ onRowClick })
+    const tabela = screen.getByRole('table')
+    const linha = within(tabela).getByText('Papel').closest('tr')!
+    expect(linha).toHaveAttribute('tabindex', '0')
+
+    await userEvent.click(within(tabela).getByText('Papel'))
+    expect(onRowClick).toHaveBeenCalledTimes(1)
+
+    linha.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard(' ')
+    expect(onRowClick).toHaveBeenCalledTimes(3)
+
+    await userEvent.click(within(tabela).queryAllByRole('button', { name: /Editar/ })[0] ?? linha)
+    expect(onRowClick).toHaveBeenCalledTimes(3) // clique no botão não dispara a linha
+  })
+
+  it('seleção: checkboxes rotulados, selecionar todos e selecionar linha', async () => {
+    function Com() {
+      const [keys, setKeys] = useState<Array<string | number>>([])
+      return (
+        <>
+          <output data-testid="sel">{keys.join(',')}</output>
+          <DataTable
+            columns={columns}
+            rows={rows}
+            rowKey={(r) => r.id}
+            ariaLabel="Itens"
+            selection={{ selectedKeys: keys, onChange: setKeys, getLabel: (r) => r.nome }}
+          />
+        </>
+      )
+    }
+    render(<Com />)
+    const tabela = screen.getByRole('table')
+
+    await userEvent.click(within(tabela).getByRole('checkbox', { name: 'Selecionar Papel' }))
+    expect(screen.getByTestId('sel')).toHaveTextContent('1')
+
+    await userEvent.click(within(tabela).getByRole('checkbox', { name: 'Selecionar todos os itens da página' }))
+    expect(screen.getByTestId('sel')).toHaveTextContent('1,2')
+
+    await userEvent.click(within(tabela).getByRole('checkbox', { name: 'Selecionar todos os itens da página' }))
+    expect(screen.getByTestId('sel')).toHaveTextContent('')
+  })
+
+  it('selecionar todos preserva seleções de outras páginas', async () => {
+    const onChange = vi.fn()
+    render(
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        ariaLabel="Itens"
+        selection={{ selectedKeys: [99], onChange, getLabel: (r) => r.nome }}
+      />
+    )
+    await userEvent.click(
+      within(screen.getByRole('table')).getByRole('checkbox', { name: 'Selecionar todos os itens da página' })
+    )
+    expect(onChange).toHaveBeenCalledWith([99, 1, 2])
+  })
+})
