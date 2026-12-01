@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Table, TableContainer, TBody, Td, THead, Th, Tr } from '@/components/ui/table'
 import type { ProdutoDetalhado, MovimentacaoProdutoItem, HistoricoPrecoItem } from '@/types'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -332,48 +333,44 @@ export function ProdutoDetalhePage() {
                 Nenhuma movimentação registrada para este produto.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs uppercase bg-muted/40 text-muted-foreground border-b border-border">
+              <TableContainer>
+                <Table aria-label="Movimentações recentes do produto">
+                  <THead>
                     <tr>
-                      <th className="px-4 py-3">Tipo</th>
-                      <th className="px-4 py-3">Quantidade</th>
-                      <th className="px-4 py-3">Motivo</th>
-                      <th className="px-4 py-3">Usuário</th>
-                      <th className="px-4 py-3">Data / Hora</th>
-                      <th className="px-4 py-3">Observação</th>
+                      <Th className="py-3">Tipo</Th>
+                      <Th className="py-3" align="right">Quantidade</Th>
+                      <Th className="py-3">Motivo</Th>
+                      <Th className="py-3">Usuário</Th>
+                      <Th className="py-3">Data / Hora</Th>
+                      <Th className="py-3">Observação</Th>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
+                  </THead>
+                  <TBody>
                     {movimentacoes.map((mov) => {
                       const isEntrada = mov.tipo === 'ENTRADA'
                       return (
-                        <tr key={mov.id} className="hover:bg-muted/30">
-                          <td className="px-4 py-2.5">
-                            <Badge variant={isEntrada ? 'success' : 'danger'}>
-                              {mov.tipo_display}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-2.5 font-mono font-bold">
+                        <Tr key={mov.id}>
+                          <Td className="py-2.5">
+                            <Badge variant={isEntrada ? 'success' : 'danger'}>{mov.tipo_display}</Badge>
+                          </Td>
+                          <Td numeric className="py-2.5 font-mono font-bold">
                             {isEntrada ? '+' : '-'}
                             {mov.quantidade_formatada}
-                          </td>
-                          <td className="px-4 py-2.5 text-muted-foreground">
-                            {mov.motivo_display || '—'}
-                          </td>
-                          <td className="px-4 py-2.5 text-muted-foreground">{mov.usuario}</td>
-                          <td className="px-4 py-2.5 text-muted-foreground whitespace-nowrap text-xs">
+                          </Td>
+                          <Td className="py-2.5 text-muted-foreground">{mov.motivo_display || '—'}</Td>
+                          <Td className="py-2.5 text-muted-foreground">{mov.usuario}</Td>
+                          <Td nowrap className="py-2.5 text-muted-foreground text-xs">
                             {mov.data_formatada}
-                          </td>
-                          <td className="px-4 py-2.5 text-muted-foreground text-xs truncate max-w-xs">
+                          </Td>
+                          <Td className="py-2.5 text-muted-foreground text-xs truncate max-w-xs">
                             {mov.observacao || '—'}
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       )
                     })}
-                  </tbody>
-                </table>
-              </div>
+                  </TBody>
+                </Table>
+              </TableContainer>
             )
           ) : (
             historicoPrecos.length === 0 ? (
@@ -381,42 +378,42 @@ export function ProdutoDetalhePage() {
                 Nenhum histórico de alteração de preço registrado.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs uppercase bg-muted/40 text-muted-foreground border-b border-border">
+              <TableContainer>
+                <Table aria-label="Histórico de preços do produto">
+                  <THead>
                     <tr>
-                      <th className="px-4 py-3">Data / Hora</th>
-                      <th className="px-4 py-3">Usuário</th>
-                      <th className="px-4 py-3">Custo Anterior</th>
-                      <th className="px-4 py-3">Novo Custo</th>
-                      <th className="px-4 py-3">Venda Anterior</th>
-                      <th className="px-4 py-3">Nova Venda</th>
+                      <Th className="py-3">Data / Hora</Th>
+                      <Th className="py-3">Usuário</Th>
+                      <Th className="py-3" align="right">Custo Anterior</Th>
+                      <Th className="py-3" align="right">Novo Custo</Th>
+                      <Th className="py-3" align="right">Venda Anterior</Th>
+                      <Th className="py-3" align="right">Nova Venda</Th>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
+                  </THead>
+                  <TBody>
                     {historicoPrecos.map((hp) => (
-                      <tr key={hp.id} className="hover:bg-muted/30">
-                        <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">
+                      <Tr key={hp.id}>
+                        <Td nowrap className="py-2.5 text-xs text-muted-foreground">
                           {hp.data_formatada}
-                        </td>
-                        <td className="px-4 py-2.5 text-muted-foreground">{hp.usuario}</td>
-                        <td className="px-4 py-2.5 valor-sensivel text-muted-foreground line-through">
-                          {hp.preco_custo_antigo_formatado}
-                        </td>
-                        <td className="px-4 py-2.5 valor-sensivel font-semibold text-emerald-600 dark:text-emerald-400">
-                          {hp.preco_custo_novo_formatado}
-                        </td>
-                        <td className="px-4 py-2.5 valor-sensivel text-muted-foreground line-through">
-                          {hp.preco_venda_antigo_formatado}
-                        </td>
-                        <td className="px-4 py-2.5 valor-sensivel font-semibold text-primary">
-                          {hp.preco_venda_novo_formatado}
-                        </td>
-                      </tr>
+                        </Td>
+                        <Td className="py-2.5 text-muted-foreground">{hp.usuario}</Td>
+                        <Td numeric className="py-2.5 text-muted-foreground line-through">
+                          <span className="valor-sensivel">{hp.preco_custo_antigo_formatado}</span>
+                        </Td>
+                        <Td numeric className="py-2.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="valor-sensivel">{hp.preco_custo_novo_formatado}</span>
+                        </Td>
+                        <Td numeric className="py-2.5 text-muted-foreground line-through">
+                          <span className="valor-sensivel">{hp.preco_venda_antigo_formatado}</span>
+                        </Td>
+                        <Td numeric className="py-2.5 font-semibold text-primary">
+                          <span className="valor-sensivel">{hp.preco_venda_novo_formatado}</span>
+                        </Td>
+                      </Tr>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </TBody>
+                </Table>
+              </TableContainer>
             )
           )}
         </CardContent>

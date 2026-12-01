@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import type { FechamentoDetalheResponse } from '@/types'
+import { useMemo, useState } from 'react'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { useClientSort } from '@/hooks/useClientSort'
+import type { FechamentoDetalheItem, FechamentoDetalheResponse } from '@/types'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -24,6 +26,27 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
+
+const dinheiro = (valor: string) => <span className="valor-sensivel">{valor}</span>
+
+const COLUNAS: Column<FechamentoDetalheItem>[] = [
+  { key: 'descricao', header: 'Descrição do Insumo', sortKey: 'descricao', mobile: 'primary', className: 'font-medium text-foreground', cell: (it) => it.descricao },
+  { key: 'tipo', header: 'Tipo', sortKey: 'tipo', className: 'text-xs text-muted-foreground', cell: (it) => it.tipo },
+  { key: 'categoria', header: 'Categoria', sortKey: 'categoria', className: 'text-xs text-muted-foreground', cell: (it) => it.categoria },
+  {
+    key: 'quantidade',
+    header: 'Saldo Físico',
+    sortKey: 'quantidade',
+    numeric: true,
+    className: 'font-semibold text-foreground',
+    cell: (it) =>
+      `${it.quantidade.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${it.unidade}`,
+  },
+  { key: 'custo', header: 'Custo Unit.', sortKey: 'custo', numeric: true, className: 'text-xs text-muted-foreground', cell: (it) => dinheiro(it.preco_custo_formatado) },
+  { key: 'subtotal_custo', header: 'Subtotal Custo', sortKey: 'subtotal_custo', numeric: true, className: 'font-semibold text-foreground', cell: (it) => dinheiro(it.valor_custo_formatado) },
+  { key: 'venda', header: 'Preço Venda', sortKey: 'venda', numeric: true, className: 'text-xs text-muted-foreground', cell: (it) => dinheiro(it.preco_venda_formatado) },
+  { key: 'subtotal_venda', header: 'Subtotal Venda', sortKey: 'subtotal_venda', numeric: true, className: 'font-semibold text-foreground', cell: (it) => dinheiro(it.valor_venda_formatado) },
+]
 
 export function FechamentoDetalhePage() {
   const { id } = useParams<{ id: string }>()
@@ -62,6 +85,34 @@ export function FechamentoDetalhePage() {
     },
   })
 
+  // Hooks (useMemo/useClientSort) precisam vir antes dos retornos antecipados abaixo
+  const itens = useMemo(() => data?.itens ?? [], [data])
+  const itensFiltrados = useMemo(() => {
+    if (!busca.trim()) return itens
+    const termo = busca.toLowerCase()
+    return itens.filter(
+      (item) =>
+        item.descricao.toLowerCase().includes(termo) ||
+        (item.categoria && item.categoria.toLowerCase().includes(termo)) ||
+        (item.fornecedor && item.fornecedor.toLowerCase().includes(termo)) ||
+        (item.tipo && item.tipo.toLowerCase().includes(termo))
+    )
+  }, [itens, busca])
+  const { sorted, sort, direction, toggleSort } = useClientSort(
+    itensFiltrados,
+    {
+      descricao: (i) => i.descricao,
+      tipo: (i) => i.tipo,
+      categoria: (i) => i.categoria,
+      quantidade: (i) => i.quantidade,
+      custo: (i) => i.preco_custo,
+      subtotal_custo: (i) => i.valor_custo,
+      venda: (i) => i.preco_venda,
+      subtotal_venda: (i) => i.valor_venda,
+    },
+    { key: 'descricao' }
+  )
+
   if (isLoading) {
     return (
       <div className="p-12 text-center text-sm text-muted-foreground animate-pulse">
@@ -71,7 +122,6 @@ export function FechamentoDetalhePage() {
   }
 
   const fechamento = data?.fechamento
-  const itens = data?.itens || []
 
   if (!fechamento) {
     return (
@@ -83,17 +133,6 @@ export function FechamentoDetalhePage() {
       </div>
     )
   }
-
-  const itensFiltrados = itens.filter((item) => {
-    if (!busca.trim()) return true
-    const termo = busca.toLowerCase()
-    return (
-      item.descricao.toLowerCase().includes(termo) ||
-      (item.categoria && item.categoria.toLowerCase().includes(termo)) ||
-      (item.fornecedor && item.fornecedor.toLowerCase().includes(termo)) ||
-      (item.tipo && item.tipo.toLowerCase().includes(termo))
-    )
-  })
 
   const lucroProjetado = fechamento.valor_total_venda - fechamento.valor_total
   const margemProjetada =
@@ -263,52 +302,17 @@ export function FechamentoDetalhePage() {
 
         <Card>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs uppercase bg-muted/50 text-muted-foreground border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">Descrição do Insumo</th>
-                    <th className="px-4 py-3 font-semibold">Tipo</th>
-                    <th className="px-4 py-3 font-semibold">Categoria</th>
-                    <th className="px-4 py-3 font-semibold text-right">Saldo Físico</th>
-                    <th className="px-4 py-3 font-semibold text-right">Custo Unit.</th>
-                    <th className="px-4 py-3 font-semibold text-right">Subtotal Custo</th>
-                    <th className="px-4 py-3 font-semibold text-right">Preço Venda</th>
-                    <th className="px-4 py-3 font-semibold text-right">Subtotal Venda</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {itensFiltrados.map((it) => (
-                    <tr key={it.id} className="hover:bg-muted/40 transition-colors">
-                      <td className="px-4 py-3 font-medium text-foreground">
-                        {it.descricao}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        {it.tipo}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        {it.categoria}
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold text-foreground">
-                        {it.quantidade.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} {it.unidade}
-                      </td>
-                      <td className="px-4 py-3 text-right valor-sensivel text-xs text-muted-foreground">
-                        {it.preco_custo_formatado}
-                      </td>
-                      <td className="px-4 py-3 text-right valor-sensivel font-semibold text-foreground">
-                        {it.valor_custo_formatado}
-                      </td>
-                      <td className="px-4 py-3 text-right valor-sensivel text-xs text-muted-foreground">
-                        {it.preco_venda_formatado}
-                      </td>
-                      <td className="px-4 py-3 text-right valor-sensivel font-semibold text-foreground">
-                        {it.valor_venda_formatado}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              ariaLabel="Itens do fechamento"
+              columns={COLUNAS}
+              rows={sorted}
+              rowKey={(it) => it.id}
+              sort={sort}
+              direction={direction}
+              onSort={toggleSort}
+              stickyHeader
+              maxHeight="70vh"
+            />
           </CardContent>
         </Card>
       </div>

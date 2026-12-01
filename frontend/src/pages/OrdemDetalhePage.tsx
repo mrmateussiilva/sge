@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Table, TableContainer, TBody, Td, THead, Th, Tr } from '@/components/ui/table'
 import type { OrdemDetalheResponse } from '@/types'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -248,41 +249,41 @@ export function OrdemDetalhePage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="text-xs uppercase bg-muted/40 text-muted-foreground border-b border-border">
+          <TableContainer>
+            <Table aria-label="Itens da ordem de compra">
+              <THead>
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Produto / Insumo</th>
-                  <th className="px-4 py-3 font-semibold">Quantidade</th>
-                  <th className="px-4 py-3 font-semibold">Preço Unitário</th>
-                  <th className="px-4 py-3 font-semibold text-right">Subtotal</th>
+                  <Th>Produto / Insumo</Th>
+                  <Th align="right">Quantidade</Th>
+                  <Th align="right">Preço Unitário</Th>
+                  <Th align="right">Subtotal</Th>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+              </THead>
+              <TBody>
                 {itens.map((item) => (
-                  <tr key={item.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3 font-medium text-foreground">
+                  <Tr key={item.id}>
+                    <Td className="font-medium text-foreground">
                       <Link
                         to={`/produtos/${item.produto_id}`}
                         className="hover:text-primary transition-colors"
                       >
                         {item.produto_descricao}
                       </Link>
-                    </td>
-                    <td className="px-4 py-3 font-semibold font-mono">
+                    </Td>
+                    <Td numeric className="font-semibold font-mono">
                       {item.quantidade} {item.produto_unidade}
-                    </td>
-                    <td className="px-4 py-3 valor-sensivel text-muted-foreground font-mono">
-                      {item.preco_unitario_formatado}
-                    </td>
-                    <td className="px-4 py-3 valor-sensivel text-right font-bold text-foreground font-mono">
-                      {item.subtotal_formatado}
-                    </td>
-                  </tr>
+                    </Td>
+                    <Td numeric className="text-muted-foreground font-mono">
+                      <span className="valor-sensivel">{item.preco_unitario_formatado}</span>
+                    </Td>
+                    <Td numeric className="font-bold text-foreground font-mono">
+                      <span className="valor-sensivel">{item.subtotal_formatado}</span>
+                    </Td>
+                  </Tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TBody>
+            </Table>
+          </TableContainer>
         </CardContent>
       </Card>
 
