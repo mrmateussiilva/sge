@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import type { RelatorioResponse } from '@/types'
+import type { ProdutoAfetado, RelatorioResponse } from '@/types'
 import { QueryError } from '@/components/common/QueryError'
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ArrowLeftRight } from 'lucide-react'
 import { api } from '@/api/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { EmptyState, TableSkeleton } from '@/components/common/QueryStates'
+import { useClientSort } from '@/hooks/useClientSort'
 
 /** O Django serializa Decimal como string; formata no padrão pt-BR. */
 function formatarTotal(valor: string | number): string {
@@ -11,11 +14,57 @@ function formatarTotal(valor: string | number): string {
   return Number.isFinite(n) ? n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : String(valor)
 }
 
+const COLUNAS: Column<ProdutoAfetado>[] = [
+  {
+    key: 'nome',
+    header: 'Produto',
+    sortKey: 'nome',
+    mobile: 'primary',
+    className: 'font-medium',
+    cell: (item) => item.nome,
+  },
+  {
+    key: 'entradas',
+    header: 'Entradas',
+    sortKey: 'entradas',
+    numeric: true,
+    className: 'text-emerald-600 dark:text-emerald-400 font-mono',
+    cell: (item) => `+${item.entradas_formatadas}`,
+  },
+  {
+    key: 'saidas',
+    header: 'Saídas',
+    sortKey: 'saidas',
+    numeric: true,
+    className: 'text-rose-600 dark:text-rose-400 font-mono',
+    cell: (item) => `-${item.saidas_formatadas}`,
+  },
+  {
+    key: 'saldo',
+    header: 'Variação Líquida',
+    sortKey: 'saldo',
+    numeric: true,
+    className: 'font-bold font-mono',
+    cell: (item) => item.saldo_formatado,
+  },
+]
+
 export function RelatoriosPage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['relatorio'],
     queryFn: () => api.get<RelatorioResponse>('/api/v1/relatorio/'),
   })
+
+  const { sorted, sort, direction, toggleSort } = useClientSort(
+    data?.produtos_afetados ?? [],
+    {
+      nome: (i) => i.nome,
+      entradas: (i) => i.entradas,
+      saidas: (i) => i.saidas,
+      saldo: (i) => i.saldo,
+    },
+    { key: 'nome' }
+  )
 
   return (
     <div className="space-y-6">
@@ -29,7 +78,11 @@ export function RelatoriosPage() {
       {isError && !data ? (
             <QueryError error={error} onRetry={() => refetch()} />
           ) : isLoading ? (
-        <p className="text-sm text-muted-foreground">Carregando relatório...</p>
+        <Card>
+          <CardContent className="p-0">
+            <TableSkeleton rows={4} columns={4} />
+          </CardContent>
+        </Card>
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -77,34 +130,23 @@ export function RelatoriosPage() {
               <CardTitle>Produtos Afetados no Período</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs uppercase bg-muted/50 text-muted-foreground border-b border-border">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Produto</th>
-                      <th className="px-4 py-3 font-semibold">Entradas</th>
-                      <th className="px-4 py-3 font-semibold">Saídas</th>
-                      <th className="px-4 py-3 font-semibold">Variação Líquida</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {data?.produtos_afetados?.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-muted/40 transition-colors">
-                        <td className="px-4 py-3 font-medium">{item.nome}</td>
-                        <td className="px-4 py-3 text-emerald-600 dark:text-emerald-400 font-mono">
-                          +{item.entradas_formatadas}
-                        </td>
-                        <td className="px-4 py-3 text-rose-600 dark:text-rose-400 font-mono">
-                          -{item.saidas_formatadas}
-                        </td>
-                        <td className="px-4 py-3 font-bold font-mono">
-                          {item.saldo_formatado}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {sorted.length === 0 ? (
+                <EmptyState
+                  icon={ArrowLeftRight}
+                  title="Nenhuma movimentação no período"
+                  description="Registre entradas e saídas de estoque para ver o consolidado aqui."
+                />
+              ) : (
+                <DataTable
+                  ariaLabel="Produtos afetados no período"
+                  columns={COLUNAS}
+                  rows={sorted}
+                  rowKey={(item) => item.produto_id}
+                  sort={sort}
+                  direction={direction}
+                  onSort={toggleSort}
+                />
+              )}
             </CardContent>
           </Card>
         </div>

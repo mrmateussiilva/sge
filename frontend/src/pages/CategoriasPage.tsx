@@ -1,45 +1,33 @@
-import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Tags, Plus, Search, Trash2, Edit2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/api/client'
-import { useDebounce } from '@/hooks/useDebounce'
+import { useSearchInput } from '@/hooks/useSearchInput'
+import { useTableState } from '@/hooks/useTableState'
+import { useClientSort } from '@/hooks/useClientSort'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { QueryError } from '@/components/common/QueryError'
+import { EmptyState, TableSkeleton } from '@/components/common/QueryStates'
 import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
 import type { CategoriaItem } from '@/types'
 
 export function CategoriasPage() {
   const queryClient = useQueryClient()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [busca, setBusca] = useState(searchParams.get('busca') || '')
-  const debouncedBusca = useDebounce(busca, 350)
+  const { update, searchParams } = useTableState()
+  const buscaInput = useSearchInput(searchParams.get('busca') || '', (valor) => update({ busca: valor }))
+  const busca = buscaInput.value
 
   const [modalFormOpen, setModalFormOpen] = useState(false)
   const [categoriaParaEditar, setCategoriaParaEditar] = useState<CategoriaItem | null>(null)
   const [categoriaParaExcluir, setCategoriaParaExcluir] = useState<CategoriaItem | null>(null)
 
-  // Sincroniza busca na URL sem poluir o histórico
-  useEffect(() => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (debouncedBusca) {
-          next.set('busca', debouncedBusca)
-        } else {
-          next.delete('busca')
-        }
-        return next
-      },
-      { replace: true }
-    )
-  }, [debouncedBusca, setSearchParams])
-
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['categorias'],
     queryFn: () => api.get<{ ok: boolean; itens: CategoriaItem[] }>('/api/v1/categorias/'),
   })
@@ -77,6 +65,88 @@ export function CategoriasPage() {
       (c.descricao && c.descricao.toLowerCase().includes(termo))
     )
   })
+
+  const { sorted, sort, direction, toggleSort } = useClientSort(
+    itensFiltrados,
+    {
+      nome: (c) => c.nome,
+      descricao: (c) => c.descricao,
+      produtos: (c) => c.total_produtos,
+    },
+    { key: 'nome' }
+  )
+
+  const colunas: Column<CategoriaItem>[] = [
+    {
+      key: 'nome',
+      header: 'Cor & Grupo',
+      sortKey: 'nome',
+      mobile: 'primary',
+      cell: (c) => (
+        <div className="flex items-center gap-2.5">
+          <span
+            className="w-4 h-4 rounded-full border border-black/10 shrink-0 shadow-2xs"
+            style={{ backgroundColor: c.cor }}
+            aria-hidden="true"
+          />
+          <div>
+            <span className="font-semibold text-foreground">{c.nome}</span>
+            <span className="block font-mono text-[10px] text-muted-foreground font-normal">
+              {c.cor.toUpperCase()}
+            </span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'descricao',
+      header: 'Descrição',
+      sortKey: 'descricao',
+      className: 'text-muted-foreground max-w-xs truncate',
+      cell: (c) => c.descricao || '—',
+    },
+    {
+      key: 'produtos',
+      header: 'Itens Vinculados',
+      sortKey: 'produtos',
+      align: 'center',
+      cell: (c) => (
+        <Badge variant={c.total_produtos > 0 ? 'secondary' : 'outline'} className="font-medium">
+          {c.total_produtos} produto(s)
+        </Badge>
+      ),
+    },
+    {
+      key: 'acoes',
+      header: 'Ações',
+      align: 'right',
+      mobile: 'actions',
+      cell: (c) => (
+        <div className="flex items-center justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => abrirEditar(c)}
+            className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+            title="Editar Categoria"
+            aria-label={`Editar ${c.nome}`}
+          >
+            <Edit2 className="w-4 h-4" aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setCategoriaParaExcluir(c)}
+            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+            title="Excluir Categoria"
+            aria-label={`Excluir ${c.nome}`}
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+          </Button>
+        </div>
+      ),
+    },
+  ]
 
   function abrirNovo() {
     setCategoriaParaEditar(null)
@@ -116,7 +186,8 @@ export function CategoriasPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             value={busca}
-            onChange={(e) => setBusca(e.target.value)}
+            aria-label="Buscar categorias"
+            onChange={(e) => buscaInput.onChange(e.target.value)}
             placeholder="Buscar por nome ou descrição..."
             className="pl-9"
           />
@@ -129,86 +200,26 @@ export function CategoriasPage() {
       {/* Tabela de Categorias */}
       <Card>
         <CardContent className="p-0">
-          {isLoading ? (
-            <div className="p-12 text-center text-sm text-muted-foreground">
-              Carregando categorias...
-            </div>
-          ) : itensFiltrados.length === 0 ? (
-            <div className="p-12 text-center space-y-2">
-              <Tags className="w-10 h-10 text-muted-foreground/60 mx-auto" />
-              <p className="font-medium text-sm text-foreground">
-                {busca ? 'Nenhuma categoria encontrada para a busca' : 'Nenhuma categoria cadastrada'}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {busca ? 'Tente outros termos de pesquisa.' : 'Crie sua primeira categoria no botão acima.'}
-              </p>
-            </div>
+          {isError && !data ? (
+            <QueryError error={error} onRetry={() => refetch()} />
+          ) : isLoading ? (
+            <TableSkeleton rows={6} columns={4} />
+          ) : sorted.length === 0 ? (
+            <EmptyState
+              icon={Tags}
+              title={busca ? 'Nenhuma categoria encontrada para a busca' : 'Nenhuma categoria cadastrada'}
+              description={busca ? 'Tente outros termos de pesquisa.' : 'Crie sua primeira categoria no botão acima.'}
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs uppercase bg-muted/50 text-muted-foreground border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3.5 font-semibold">Cor & Grupo</th>
-                    <th className="px-4 py-3.5 font-semibold">Descrição</th>
-                    <th className="px-4 py-3.5 font-semibold text-center">Itens Vinculados</th>
-                    <th className="px-4 py-3.5 font-semibold text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {itensFiltrados.map((c) => (
-                    <tr key={c.id} className="hover:bg-muted/40 transition-colors">
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className="w-4 h-4 rounded-full border border-black/10 shrink-0 shadow-2xs"
-                            style={{ backgroundColor: c.cor }}
-                          />
-                          <div>
-                            <span className="font-semibold text-foreground">{c.nome}</span>
-                            <span className="block font-mono text-[10px] text-muted-foreground">
-                              {c.cor.toUpperCase()}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-muted-foreground max-w-xs truncate">
-                        {c.descricao || '—'}
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <Badge
-                          variant={c.total_produtos > 0 ? 'secondary' : 'outline'}
-                          className="font-medium"
-                        >
-                          {c.total_produtos} produto(s)
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => abrirEditar(c)}
-                            className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                            title="Editar Categoria"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setCategoriaParaExcluir(c)}
-                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                            title="Excluir Categoria"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              ariaLabel="Categorias"
+              columns={colunas}
+              rows={sorted}
+              rowKey={(c) => c.id}
+              sort={sort}
+              direction={direction}
+              onSort={toggleSort}
+            />
           )}
         </CardContent>
       </Card>

@@ -8,11 +8,19 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { EmptyState, TableSkeleton } from '@/components/common/QueryStates'
+import { useClientSort } from '@/hooks/useClientSort'
+import { useSearchInput } from '@/hooks/useSearchInput'
+import { useTableState } from '@/hooks/useTableState'
 import { UsuarioCriarModal } from '@/components/usuarios/UsuarioCriarModal'
 import { UsuarioPerfilModal } from '@/components/usuarios/UsuarioPerfilModal'
 
 export function UsuariosPage() {
-  const [busca, setBusca] = useState('')
+  // Busca na URL (compartilhável, sobrevive ao F5)
+  const { update, searchParams } = useTableState()
+  const buscaInput = useSearchInput(searchParams.get('busca') || '', (valor) => update({ busca: valor }))
+  const busca = buscaInput.value
   const [modalCriarAberto, setModalCriarAberto] = useState(false)
   const [usuarioSelecionado, setUsuarioSelecionado] = useState<UsuarioItem | null>(null)
 
@@ -33,6 +41,94 @@ export function UsuariosPage() {
       (u.perfil && u.perfil.toLowerCase().includes(termo))
     )
   })
+
+  const { sorted, sort, direction, toggleSort } = useClientSort(
+    usuariosFiltrados,
+    {
+      username: (u) => u.username,
+      email: (u) => u.email,
+      perfil: (u) => u.perfil,
+      status: (u) => (u.is_active ? 0 : 1),
+      master: (u) => (u.is_superuser ? 0 : 1),
+    },
+    { key: 'username' }
+  )
+
+  const colunas: Column<UsuarioItem>[] = [
+    {
+      key: 'username',
+      header: 'Login / Usuário',
+      sortKey: 'username',
+      mobile: 'primary',
+      className: 'font-semibold text-foreground',
+      cell: (u) => u.username,
+    },
+    {
+      key: 'email',
+      header: 'E-mail',
+      sortKey: 'email',
+      className: 'text-muted-foreground text-xs',
+      cell: (u) => u.email || '—',
+    },
+    {
+      key: 'perfil',
+      header: 'Perfil de Acesso',
+      sortKey: 'perfil',
+      cell: (u) => (
+        <Badge variant={u.perfil === 'Administrador' ? 'default' : 'secondary'} className="font-medium">
+          {u.perfil}
+        </Badge>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      sortKey: 'status',
+      align: 'center',
+      cell: (u) =>
+        u.is_active ? (
+          <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Ativo
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground font-medium">
+            <XCircle className="w-3.5 h-3.5" aria-hidden="true" /> Inativo
+          </span>
+        ),
+    },
+    {
+      key: 'master',
+      header: 'Nível Master',
+      sortKey: 'master',
+      align: 'center',
+      cell: (u) =>
+        u.is_superuser ? (
+          <span className="inline-flex items-center gap-1 text-xs text-primary font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> Superusuário
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">Padrão</span>
+        ),
+    },
+    {
+      key: 'acoes',
+      header: 'Ações',
+      align: 'right',
+      mobile: 'actions',
+      cell: (u) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setUsuarioSelecionado(u)}
+          className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          aria-label={`Gerenciar acesso de ${u.username}`}
+        >
+          <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Gerenciar Acesso</span>
+        </Button>
+      ),
+    },
+  ]
 
   return (
     <div className="space-y-6">
@@ -59,7 +155,8 @@ export function UsuariosPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             value={busca}
-            onChange={(e) => setBusca(e.target.value)}
+            aria-label="Buscar usuários"
+            onChange={(e) => buscaInput.onChange(e.target.value)}
             placeholder="Buscar por nome, login, e-mail..."
             className="pl-9"
           />
@@ -75,85 +172,23 @@ export function UsuariosPage() {
           {isError && !data ? (
             <QueryError error={error} onRetry={() => refetch()} />
           ) : isLoading ? (
-            <div className="p-12 text-center text-sm text-muted-foreground">
-              Carregando lista de usuários...
-            </div>
-          ) : usuariosFiltrados.length === 0 ? (
-            <div className="p-12 text-center space-y-2">
-              <Users className="w-10 h-10 text-muted-foreground/60 mx-auto" />
-              <p className="font-semibold text-sm text-foreground">
-                Nenhum usuário encontrado
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Tente ajustar os filtros ou cadastre um novo usuário.
-              </p>
-            </div>
+            <TableSkeleton rows={6} columns={5} />
+          ) : sorted.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="Nenhum usuário encontrado"
+              description="Tente ajustar os filtros ou cadastre um novo usuário."
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs uppercase bg-muted/50 text-muted-foreground border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3.5 font-semibold">Login / Usuário</th>
-                    <th className="px-4 py-3.5 font-semibold">E-mail</th>
-                    <th className="px-4 py-3.5 font-semibold">Perfil de Acesso</th>
-                    <th className="px-4 py-3.5 font-semibold text-center">Status</th>
-                    <th className="px-4 py-3.5 font-semibold text-center">Nível Master</th>
-                    <th className="px-4 py-3.5 font-semibold text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {usuariosFiltrados.map((u) => (
-                    <tr key={u.id} className="hover:bg-muted/40 transition-colors">
-                      <td className="px-4 py-3.5 font-semibold text-foreground">
-                        {u.username}
-                      </td>
-                      <td className="px-4 py-3.5 text-muted-foreground text-xs">
-                        {u.email || '—'}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Badge
-                          variant={u.perfil === 'Administrador' ? 'default' : 'secondary'}
-                          className="font-medium"
-                        >
-                          {u.perfil}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        {u.is_active ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Ativo
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground font-medium">
-                            <XCircle className="w-3.5 h-3.5" /> Inativo
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        {u.is_superuser ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-primary font-semibold">
-                            <ShieldCheck className="w-3.5 h-3.5" /> Superusuário
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Padrão</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setUsuarioSelecionado(u)}
-                          className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          <UserCheck className="w-3.5 h-3.5" />
-                          <span>Gerenciar Acesso</span>
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              ariaLabel="Usuários"
+              columns={colunas}
+              rows={sorted}
+              rowKey={(u) => u.id}
+              sort={sort}
+              direction={direction}
+              onSort={toggleSort}
+            />
           )}
         </CardContent>
       </Card>
