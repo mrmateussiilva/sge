@@ -1,59 +1,123 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { QueryError } from '@/components/common/QueryError'
-import { useSearchParams } from 'react-router-dom'
+import { EmptyState, FetchingBar, TableSkeleton } from '@/components/common/QueryStates'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { useDebounce } from '@/hooks/useDebounce'
-import {
-  ArrowLeftRight,
-  Plus,
-  Search,
-  ArrowDownRight,
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-} from 'lucide-react'
+import { useSearchInput } from '@/hooks/useSearchInput'
+import { useTableState } from '@/hooks/useTableState'
+import { ArrowLeftRight, Plus, Search, ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { api } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { Pagination } from '@/components/ui/pagination'
 import { MovimentacaoModal } from '@/components/movimentacoes/MovimentacaoModal'
 import type { MovimentacaoItem, Paginacao } from '@/types'
 
+const PAGINACAO_VAZIA: Paginacao = {
+  pagina_atual: 1,
+  total_paginas: 1,
+  total_itens: 0,
+  tem_proxima: false,
+  tem_anterior: false,
+  itens_por_pagina: 25,
+}
+
+const COLUNAS: Column<MovimentacaoItem>[] = [
+  {
+    key: 'tipo',
+    header: 'Tipo',
+    sortKey: 'tipo',
+    mobile: 'secondary',
+    cell: (mov) => {
+      const isEntrada = mov.tipo === 'ENTRADA'
+      return (
+        <Badge variant={isEntrada ? 'success' : 'danger'} className="gap-1">
+          {isEntrada ? (
+            <ArrowDownRight className="w-3 h-3" aria-hidden="true" />
+          ) : (
+            <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+          )}
+          <span>{mov.tipo_display}</span>
+        </Badge>
+      )
+    },
+  },
+  {
+    key: 'produto',
+    header: 'Produto',
+    sortKey: 'produto',
+    mobile: 'primary',
+    className: 'font-medium text-foreground',
+    cell: (mov) => mov.produto_descricao,
+  },
+  {
+    key: 'quantidade',
+    header: 'Quantidade',
+    sortKey: 'quantidade',
+    numeric: true,
+    className: 'font-bold font-mono',
+    cell: (mov) => {
+      const isEntrada = mov.tipo === 'ENTRADA'
+      return (
+        <span className={isEntrada ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
+          {isEntrada ? '+' : '-'}
+          {mov.quantidade_formatada}
+        </span>
+      )
+    },
+  },
+  {
+    key: 'motivo',
+    header: 'Motivo',
+    sortKey: 'motivo',
+    className: 'text-muted-foreground',
+    cell: (mov) => mov.motivo_display || '—',
+  },
+  {
+    key: 'usuario',
+    header: 'Usuário',
+    sortKey: 'usuario',
+    className: 'text-muted-foreground',
+    cell: (mov) => mov.usuario,
+  },
+  {
+    key: 'data',
+    header: 'Data / Hora',
+    sortKey: 'data',
+    nowrap: true,
+    className: 'text-muted-foreground text-xs',
+    cell: (mov) => mov.data_formatada,
+  },
+  {
+    key: 'observacao',
+    header: 'Observação',
+    mobile: 'hidden',
+    className: 'text-muted-foreground text-xs truncate max-w-xs',
+    cell: (mov) => mov.observacao || '—',
+  },
+]
+
 export function MovimentacoesPage() {
   const [modalOpen, setModalOpen] = useState(false)
-  const [searchParams, setSearchParams] = useSearchParams()
+  const { page, sort, direction, setPage, setSort, update, searchParams } = useTableState({
+    defaultSort: 'data',
+    defaultDirection: 'desc',
+  })
 
   const tipo = searchParams.get('tipo') || ''
-  const page = Number(searchParams.get('page')) || 1
-
-  const [busca, setBusca] = useState(searchParams.get('busca') || '')
-  const debouncedBusca = useDebounce(busca, 350)
-
-  // Sincroniza busca na URL
-  useEffect(() => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (debouncedBusca) {
-          next.set('busca', debouncedBusca)
-        } else {
-          next.delete('busca')
-        }
-        return next
-      },
-      { replace: true }
-    )
-  }, [debouncedBusca, setSearchParams])
+  const busca = useSearchInput(searchParams.get('busca') || '', (valor) => update({ busca: valor }))
 
   const { data, isLoading, isFetching, refetch, isError, error } = useQuery({
-    queryKey: ['movimentacoes', { busca: debouncedBusca, tipo, page }],
+    queryKey: ['movimentacoes', { busca: busca.debounced, tipo, page, sort, direction }],
     queryFn: () => {
       const params = new URLSearchParams()
-      if (debouncedBusca) params.set('busca', debouncedBusca)
+      if (busca.debounced) params.set('busca', busca.debounced)
       if (tipo) params.set('tipo', tipo)
       params.set('page', String(page))
       params.set('page_size', '25')
+      params.set('sort', sort)
+      params.set('direction', direction)
       return api.get<{ ok: boolean; itens: MovimentacaoItem[]; paginacao: Paginacao }>(
         `/api/v1/movimentacoes/?${params.toString()}`
       )
@@ -61,32 +125,7 @@ export function MovimentacoesPage() {
     placeholderData: keepPreviousData,
   })
 
-  function handleTipoChange(novoTipo: string) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (novoTipo) {
-          next.set('tipo', novoTipo)
-        } else {
-          next.delete('tipo')
-        }
-        next.set('page', '1')
-        return next
-      },
-      { replace: true }
-    )
-  }
-
-  function handlePageChange(novaPagina: number) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.set('page', String(novaPagina))
-        return next
-      },
-      { replace: true }
-    )
-  }
+  const itens = data?.itens ?? []
 
   return (
     <div className="space-y-6">
@@ -114,11 +153,9 @@ export function MovimentacoesPage() {
           <input
             type="text"
             placeholder="Buscar por produto, observação ou usuário..."
-            value={busca}
-            onChange={(e) => {
-              setBusca(e.target.value)
-              handlePageChange(1)
-            }}
+            value={busca.value}
+            aria-label="Buscar movimentações"
+            onChange={(e) => busca.onChange(e.target.value)}
             className="w-full pl-9 pr-4 py-2 rounded-lg border border-input bg-card text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
         </div>
@@ -132,7 +169,8 @@ export function MovimentacoesPage() {
           ].map((t) => (
             <button
               key={t.key}
-              onClick={() => handleTipoChange(t.key)}
+              onClick={() => update({ tipo: t.key })}
+              aria-pressed={tipo === t.key}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                 tipo === t.key
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
@@ -147,157 +185,38 @@ export function MovimentacoesPage() {
 
       {/* Tabela de Movimentações */}
       <Card>
-        {/* Barra de progresso sutil para re-fetches */}
-        <div
-          className={`h-0.5 rounded-t-xl transition-all duration-300 ${
-            isFetching && !isLoading ? 'bg-primary animate-pulse' : 'bg-transparent'
-          }`}
-        />
+        <FetchingBar active={isFetching && !isLoading} />
         <CardContent className="p-0">
           {isError && !data ? (
             <QueryError error={error} onRetry={() => refetch()} />
           ) : isLoading ? (
-            <div className="p-12 text-center text-sm text-muted-foreground space-y-2">
-              <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
-              <p>Carregando histórico de movimentações...</p>
-            </div>
-          ) : data?.itens?.length === 0 ? (
-            <div className="p-12 text-center space-y-3">
-              <ArrowLeftRight className="w-10 h-10 text-muted-foreground mx-auto" />
-              <p className="font-semibold text-base">Nenhuma movimentação encontrada</p>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Não há registros com os filtros atuais.
-              </p>
-            </div>
+            <TableSkeleton rows={8} columns={6} />
+          ) : itens.length === 0 ? (
+            <EmptyState
+              icon={ArrowLeftRight}
+              title="Nenhuma movimentação encontrada"
+              description="Não há registros com os filtros atuais."
+            />
           ) : (
-            <>
-              {/* Tabela Desktop */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs uppercase bg-muted/40 text-muted-foreground border-b border-border">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Tipo</th>
-                      <th className="px-4 py-3 font-semibold">Produto</th>
-                      <th className="px-4 py-3 font-semibold">Quantidade</th>
-                      <th className="px-4 py-3 font-semibold">Motivo</th>
-                      <th className="px-4 py-3 font-semibold">Usuário</th>
-                      <th className="px-4 py-3 font-semibold">Data / Hora</th>
-                      <th className="px-4 py-3 font-semibold">Observação</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {data?.itens?.map((mov) => {
-                      const isEntrada = mov.tipo === 'ENTRADA'
-                      return (
-                        <tr key={mov.id} className="hover:bg-muted/30 transition-colors">
-                          <td className="px-4 py-3">
-                            <Badge variant={isEntrada ? 'success' : 'danger'} className="gap-1">
-                              {isEntrada ? (
-                                <ArrowDownRight className="w-3 h-3" />
-                              ) : (
-                                <ArrowUpRight className="w-3 h-3" />
-                              )}
-                              <span>{mov.tipo_display}</span>
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3 font-medium text-foreground">
-                            {mov.produto_descricao}
-                          </td>
-                          <td className="px-4 py-3 font-bold font-mono">
-                            <span className={isEntrada ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
-                              {isEntrada ? '+' : '-'}
-                              {mov.quantidade_formatada}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">
-                            {mov.motivo_display || '—'}
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">{mov.usuario}</td>
-                          <td className="px-4 py-3 text-muted-foreground whitespace-nowrap text-xs">
-                            {mov.data_formatada}
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground text-xs truncate max-w-xs">
-                            {mov.observacao || '—'}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Cards Mobile */}
-              <div className="block md:hidden divide-y divide-border">
-                {data?.itens?.map((mov) => {
-                  const isEntrada = mov.tipo === 'ENTRADA'
-                  return (
-                    <div key={mov.id} className="p-4 space-y-2 bg-card">
-                      <div className="flex items-start justify-between gap-2">
-                        <Badge variant={isEntrada ? 'success' : 'danger'}>
-                          {mov.tipo_display}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">
-                          {mov.data_formatada}
-                        </span>
-                      </div>
-
-                      <div>
-                        <p className="font-semibold text-sm text-foreground">
-                          {mov.produto_descricao}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Motivo: {mov.motivo_display || 'Não especificado'}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1 text-xs">
-                        <span className="text-muted-foreground">Por: {mov.usuario}</span>
-                        <span className="font-bold font-mono text-base">
-                          {isEntrada ? '+' : '-'}
-                          {mov.quantidade_formatada}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-
-              {/* Paginação */}
-              {data?.paginacao && data.paginacao.total_paginas > 1 && (
-                <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-muted/20 text-xs text-muted-foreground">
-                  <div>
-                    Página <strong>{data.paginacao.pagina_atual}</strong> de{' '}
-                    <strong>{data.paginacao.total_paginas}</strong> ({data.paginacao.total_itens} movimentações)
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!data.paginacao.tem_anterior}
-                      onClick={() => handlePageChange(Math.max(page - 1, 1))}
-                      className="h-8 gap-1 text-xs"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      <span>Anterior</span>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!data.paginacao.tem_proxima}
-                      onClick={() => handlePageChange(page + 1)}
-                      className="h-8 gap-1 text-xs"
-                    >
-                      <span>Próxima</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
+            <DataTable
+              ariaLabel="Movimentações de estoque"
+              columns={COLUNAS}
+              rows={itens}
+              rowKey={(mov) => mov.id}
+              sort={sort}
+              direction={direction}
+              onSort={setSort}
+            />
           )}
         </CardContent>
       </Card>
+
+      <Pagination
+        paginacao={data?.paginacao ?? PAGINACAO_VAZIA}
+        onPage={setPage}
+        rotulo="movimentações"
+        isLoading={isLoading}
+      />
 
       {/* Modal de Movimentação */}
       <MovimentacaoModal

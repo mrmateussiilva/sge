@@ -2,7 +2,7 @@ import type { LogItem, LogsResponse, Paginacao } from '@/types'
 import { QueryError } from '@/components/common/QueryError'
 import { EmptyState, FetchingBar, TableSkeleton } from '@/components/common/QueryStates'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { useDebounce } from '@/hooks/useDebounce'
+import { useSearchInput } from '@/hooks/useSearchInput'
 import { useTableState } from '@/hooks/useTableState'
 import { History, Search, User, Clock, Layers } from 'lucide-react'
 import { api } from '@/api/client'
@@ -27,9 +27,9 @@ export function LogsPage() {
     defaultSort: 'data',
     defaultDirection: 'desc',
   })
-  const busca = searchParams.get('busca') ?? ''
   const acaoFiltro = searchParams.get('acao') ?? ''
-  const debouncedBusca = useDebounce(busca, 350)
+  const busca = useSearchInput(searchParams.get('busca') ?? '', (valor) => update({ busca: valor }))
+  const debouncedBusca = busca.debounced
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['logs', page, debouncedBusca, acaoFiltro, sort, direction],
@@ -51,7 +51,6 @@ export function LogsPage() {
   const acoesDisponiveis = data?.acoes_disponiveis ?? []
 
   // Filtros e página mudam juntos numa única atualização da URL (volta para a página 1)
-  const handleBuscaChange = (valor: string) => update({ busca: valor })
   const handleAcaoChange = (acao: string) => update({ acao })
 
   function renderAcaoBadge(acao: string) {
@@ -195,8 +194,9 @@ export function LogsPage() {
         <div className="relative w-full md:w-72 shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            value={busca}
-            onChange={(e) => handleBuscaChange(e.target.value)}
+            value={busca.value}
+            onChange={(e) => busca.onChange(e.target.value)}
+            aria-label="Buscar nos registros"
             placeholder="Buscar por descrição, usuário..."
             className="pl-9 h-9"
           />
