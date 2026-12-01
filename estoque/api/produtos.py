@@ -12,7 +12,8 @@ from ..models import Categoria, Fornecedor, HistoricoPreco, Movimentacao, Produt
 from ..services.estoque_status import filtro_baixo, filtro_zerado
 from ..services.units import dinheiro_br, embalagens_estimadas, formatar_quantidade, unidade_info
 from ..views.helpers import json_erro, json_ok, produto_lista_vue_json
-from ..views.produtos import ordenar_produtos
+from ..views.helpers import parametros_ordenacao
+from ..views.produtos import CAMPOS_ORDENACAO_PRODUTOS, ordenar_produtos
 
 
 def serializar_produto_detalhado(produto):
@@ -90,10 +91,9 @@ def listar_produtos_api(request):
         cat_match = Categoria.objects.filter(nome__iexact=aba_param).first()
         aba = str(cat_match.id) if cat_match else 'TODOS'
 
-    sort = (request.GET.get('sort') or 'descricao').strip()
-    if sort not in {'descricao', 'fornecedor', 'categoria', 'metros_por_rolo', 'quantidade', 'preco_custo'}:
+    sort, direction = parametros_ordenacao(request)
+    if sort not in CAMPOS_ORDENACAO_PRODUTOS:
         sort = 'descricao'
-    direction = 'desc' if request.GET.get('dir') == 'desc' else 'asc'
 
     try:
         page_size = max(1, min(int(request.GET.get('page_size', 25)), 100))

@@ -2,12 +2,13 @@ from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 
 from ..models import Fornecedor, OrdemCompra
 from ..services.units import dinheiro_br
-from ..views.helpers import json_ok
+from ..views.helpers import json_ok, ordenar_queryset, parametros_ordenacao
 
 
 def serializar_ordem_resumo(ordem):
@@ -32,6 +33,16 @@ def serializar_ordem_resumo(ordem):
     }
 
 
+CAMPOS_ORDENACAO = {
+    'id': 'id',
+    'data': 'data_criacao',
+    'fornecedor': 'fornecedor__nome',
+    'status': 'status',
+    'valor': 'valor_ordenacao',
+    'itens': 'itens_ordenacao',
+}
+
+
 @login_required
 def listar_ordens_api(request):
     """Lista paginada de ordens de compra."""
@@ -44,7 +55,7 @@ def listar_ordens_api(request):
     except (TypeError, ValueError):
         page_size = 25
 
-    qs = OrdemCompra.objects.select_related('fornecedor').prefetch_related('itens').all().order_by('-data_criacao')
+    qs = OrdemCompra.objects.select_related('fornecedor').prefetch_related('itens').all()
 
     if busca:
         qs = qs.filter(
@@ -59,6 +70,21 @@ def listar_ordens_api(request):
             qs = qs.filter(fornecedor_id=int(fornecedor_selecionado))
         else:
             qs = qs.filter(fornecedor__nome=fornecedor_selecionado)
+
+    sort, direction = parametros_ordenacao(request)
+    # Agregados só são calculados quando a ordenação pede (evita join/GROUP BY desnecessário)
+    if sort == 'valor':
+        qs = qs.annotate(valor_ordenacao=Coalesce(
+            Sum(ExpressionWrapper(
+                F('itens__quantidade') * F('itens__preco_unitario'),
+                output_field=DecimalField(max_digits=14, decimal_places=2),
+            )),
+            Decimal('0.00'),
+            output_field=DecimalField(max_digits=14, decimal_places=2),
+        ))
+    elif sort == 'itens':
+        qs = qs.annotate(itens_ordenacao=Count('itens'))
+    qs = ordenar_queryset(qs, sort, direction, CAMPOS_ORDENACAO, ('-data_criacao', '-id'))
 
     paginator = Paginator(qs, page_size)
     page_number = request.GET.get('page', 1)

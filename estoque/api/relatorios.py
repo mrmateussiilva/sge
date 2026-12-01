@@ -15,7 +15,14 @@ from ..log_utils import log_acao
 from ..models import LogAcao, Movimentacao
 from ..services.estoque_metrics import agrupar_quantidade_por_unidade, serializar_totais_unidade
 from ..services.units import formatar_quantidade, unidade_base_codigo
-from ..views.helpers import PERFIS_NEGOCIO, exigir_admin_json, json_erro, json_ok
+from ..views.helpers import (
+    PERFIS_NEGOCIO,
+    exigir_admin_json,
+    json_erro,
+    json_ok,
+    ordenar_queryset,
+    parametros_ordenacao,
+)
 
 
 @login_required
@@ -88,6 +95,15 @@ def relatorio_mensal_api(request):
     )
 
 
+CAMPOS_ORDENACAO_LOGS = {
+    'data': 'data',
+    'usuario': 'usuario__username',
+    'acao': 'acao',
+    'modelo': 'modelo',
+    'descricao': 'descricao',
+}
+
+
 @login_required
 def logs_api(request):
     """Lista paginada do log de auditoria com filtros."""
@@ -99,7 +115,7 @@ def logs_api(request):
     except (TypeError, ValueError):
         page_size = 25
 
-    logs_qs = LogAcao.objects.select_related('usuario').all().order_by('-data')
+    logs_qs = LogAcao.objects.select_related('usuario').all()
     if busca:
         logs_qs = logs_qs.filter(
             Q(descricao__icontains=busca)
@@ -108,6 +124,9 @@ def logs_api(request):
         )
     if acao:
         logs_qs = logs_qs.filter(acao=acao)
+
+    sort, direction = parametros_ordenacao(request)
+    logs_qs = ordenar_queryset(logs_qs, sort, direction, CAMPOS_ORDENACAO_LOGS, ('-data', '-id'))
 
     paginator = Paginator(logs_qs, page_size)
     page_number = request.GET.get('page', 1)

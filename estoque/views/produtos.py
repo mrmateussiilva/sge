@@ -26,6 +26,7 @@ from .helpers import (
     exigir_admin_json,
     exigir_perfil,
     json_erro,
+    ordenar_queryset,
     json_ok,
     PERFIS_OPERACIONAIS,
     requisicao_htmx,
@@ -57,19 +58,24 @@ def produtos_querystring(request, **updates):
     return f'?{query}' if query else ''
 
 
+CAMPOS_ORDENACAO_PRODUTOS = {
+    'descricao': 'descricao',
+    'fornecedor': 'fornecedor__nome',
+    'categoria': 'categoria__nome',
+    'metros_por_rolo': 'metros_por_rolo',
+    'quantidade': 'quantidade_base',
+    'preco_custo': 'preco_custo',
+    'preco_venda': 'preco_venda',
+    'tipo': 'tipo_produto',
+}
+
+
 def ordenar_produtos(produtos, sort, direction):
-    campos = {
-        'descricao': 'descricao',
-        'fornecedor': 'fornecedor__nome',
-        'categoria': 'categoria__nome',
-        'metros_por_rolo': 'metros_por_rolo',
-        'quantidade': 'quantidade_base',
-        'preco_custo': 'preco_custo',
-    }
-    campo = campos.get(sort, 'descricao')
-    if direction == 'desc':
-        campo = f'-{campo}'
-    return produtos.order_by(campo, 'id')
+    # Compatível com o comportamento anterior: sort desconhecido ordena por descrição (nunca desc por padrão).
+    campos = CAMPOS_ORDENACAO_PRODUTOS
+    if sort not in campos:
+        sort = 'descricao'
+    return ordenar_queryset(produtos, sort, direction, campos, ('descricao', 'id'))
 
 
 def resumo_produtos(produtos):

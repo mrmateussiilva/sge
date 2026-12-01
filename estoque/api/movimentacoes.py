@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from ..models import Movimentacao
 from ..services.units import formatar_quantidade
-from ..views.helpers import json_ok
+from ..views.helpers import json_ok, ordenar_queryset, parametros_ordenacao
 
 
 MOTIVOS_SAIDA = [
@@ -26,6 +26,16 @@ MOTIVOS_ENTRADA = [
 ]
 
 
+CAMPOS_ORDENACAO = {
+    'data': 'data',
+    'produto': 'produto__descricao',
+    'tipo': 'tipo',
+    'motivo': 'motivo',
+    'quantidade': 'quantidade',
+    'usuario': 'usuario__username',
+}
+
+
 @login_required
 def listar_movimentacoes_api(request):
     """Lista paginada de movimentações de estoque com filtros."""
@@ -41,7 +51,7 @@ def listar_movimentacoes_api(request):
     except (TypeError, ValueError):
         page_size = 25
 
-    qs = Movimentacao.objects.select_related('produto', 'usuario').all().order_by('-data')
+    qs = Movimentacao.objects.select_related('produto', 'usuario').all()
 
     if busca:
         qs = qs.filter(
@@ -67,6 +77,9 @@ def listar_movimentacoes_api(request):
             qs = qs.filter(data__lte=dt_fim)
         except ValueError:
             pass
+
+    sort, direction = parametros_ordenacao(request)
+    qs = ordenar_queryset(qs, sort, direction, CAMPOS_ORDENACAO, ('-data', '-id'))
 
     paginator = Paginator(qs, page_size)
     page_number = request.GET.get('page', 1)

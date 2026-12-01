@@ -59,6 +59,28 @@ def exigir_perfil(request, perfis):
     return HttpResponse('Permissão negada.', status=403)
 
 
+def parametros_ordenacao(request):
+    """Lê `sort` e `direction` (aceita `dir` por compatibilidade) da query string."""
+    sort = (request.GET.get('sort') or '').strip()
+    bruto = request.GET.get('direction') or request.GET.get('dir') or ''
+    direction = 'desc' if bruto.strip().lower() == 'desc' else 'asc'
+    return sort, direction
+
+
+def ordenar_queryset(qs, sort, direction, campos, padrao):
+    """Ordena `qs` por um campo da whitelist `campos` ({chave_publica: campo_orm}).
+
+    - `sort` fora da whitelist (ou vazio) usa `padrao` (tupla de expressões de order_by), sem erro.
+    - Desempate por `id` na mesma direção, para a paginação ser estável.
+    - O valor de `sort` nunca chega ao ORM: só o campo mapeado, evitando ordenar por campos arbitrários.
+    """
+    campo = campos.get(sort)
+    if campo is None:
+        return qs.order_by(*padrao)
+    prefixo = '-' if direction == 'desc' else ''
+    return qs.order_by(f'{prefixo}{campo}', f'{prefixo}id')
+
+
 def json_ok(**kwargs):
     return JsonResponse({'ok': True, **kwargs})
 
