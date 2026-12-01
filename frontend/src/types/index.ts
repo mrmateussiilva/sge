@@ -407,3 +407,23 @@ export interface ProdutoDetalhado extends Omit<ProdutoItem, 'fornecedor'> {
   fornecedor: { id: number; nome: string } | null
   categoria: { id: number; nome: string; cor: string } | null
 }
+
+// ── Notificações (log de envios) ────────────────────────────────────────────
+export interface NotificacaoLog {
+  id: number
+  event: string
+  event_id: string
+  severity: string
+  audience: string
+  sucesso: boolean
+  payload: unknown
+  http_status: number | null
+  erro: string
+  created_at: string
+}
+
+export interface NotificacaoLogsResponse {
+  ok: boolean
+  itens: NotificacaoLog[]
+  paginacao: Paginacao
+}

@@ -12,12 +12,13 @@ import {
   Edit2,
   Send,
   Eye,
-  ChevronLeft,
-  ChevronRight,
   ShieldAlert
 } from 'lucide-react'
 import { api, getErrorMessage } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
+import { useTableState } from '@/hooks/useTableState'
+import { Pagination } from '@/components/ui/pagination'
+import type { NotificacaoLog, NotificacaoLogsResponse, Paginacao } from '@/types'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,17 +32,20 @@ export function NotificacoesPage() {
   const queryClient = useQueryClient()
   
   // States
-  const [activeTab, setActiveTab] = useState('destinatarios')
-  const [pagina, setPagina] = useState(1)
-  const [logFiltroEvento, setLogFiltroEvento] = useState('')
-  const [logFiltroStatus, setLogFiltroStatus] = useState('')
+  const [abaEscolhida, setActiveTab] = useState('destinatarios')
+  // Não-admins só veem o histórico (derivado, sem setState durante o render)
+  const activeTab = isAdmin ? abaEscolhida : 'logs'
+  // Página e filtros do histórico na URL (voltar/F5/compartilhar mantêm o recorte)
+  const { page: pagina, setPage, update, searchParams } = useTableState()
+  const logFiltroEvento = searchParams.get('evento') ?? ''
+  const logFiltroStatus = searchParams.get('status') ?? ''
   const [modalDestinatarioOpen, setModalDestinatarioOpen] = useState(false)
   const [destinatarioEditando, setDestinatarioEditando] = useState<any>(null)
   const [modalDeleteOpen, setModalDeleteOpen] = useState(false)
   const [destinatarioParaDeletar, setDestinatarioParaDeletar] = useState<any>(null)
   const [confirmacaoExclusao, setConfirmacaoExclusao] = useState('')
   const [modalLogOpen, setModalLogOpen] = useState(false)
-  const [logSelecionado, setLogSelecionado] = useState<any>(null)
+  const [logSelecionado, setLogSelecionado] = useState<NotificacaoLog | null>(null)
 
   // Queries
   const { data: configData, isLoading: configLoading } = useQuery({
@@ -57,7 +61,7 @@ export function NotificacoesPage() {
       params.set('page_size', '20')
       if (logFiltroEvento) params.set('evento', logFiltroEvento)
       if (logFiltroStatus) params.set('status', logFiltroStatus)
-      return api.get<any>(`/api/v1/notificacoes/logs/?${params.toString()}`)
+      return api.get<NotificacaoLogsResponse>(`/api/v1/notificacoes/logs/?${params.toString()}`)
     },
     placeholderData: keepPreviousData,
   })
@@ -112,7 +116,14 @@ export function NotificacoesPage() {
   const eventos = configData?.eventos || []
   const destinatarios = configData?.destinatarios || []
   const logs = logsData?.itens || []
-  const paginacao = logsData?.paginacao || { pagina_atual: 1, total_paginas: 1, tem_proxima: false, tem_anterior: false }
+  const paginacao: Paginacao = logsData?.paginacao ?? {
+    pagina_atual: 1,
+    total_paginas: 1,
+    total_itens: 0,
+    tem_proxima: false,
+    tem_anterior: false,
+    itens_por_pagina: 20,
+  }
 
   const handleSalvarDestinatario = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -130,11 +141,6 @@ export function NotificacoesPage() {
       case 'warning': return <Badge variant="warning"><AlertTriangle className="w-3 h-3 mr-1" /> Aviso</Badge>
       default: return <Badge variant="secondary">Info</Badge>
     }
-  }
-
-  if (!isAdmin && activeTab !== 'logs') {
-    // Non-admins only see logs
-    if (activeTab !== 'logs') setActiveTab('logs')
   }
 
   return (
@@ -271,7 +277,7 @@ export function NotificacoesPage() {
               <CardHeader className="py-4 border-b">
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex gap-2 flex-1">
-                    <select value={logFiltroEvento} onChange={(e) => (setLogFiltroEvento)(e.target.value)} className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                    <select value={logFiltroEvento} onChange={(e) => update({ evento: e.target.value })} aria-label="Filtrar por evento" className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                       
                         <option value="" disabled>Todos os eventos</option>
                       
@@ -282,7 +288,7 @@ export function NotificacoesPage() {
                         <option value="teste_sistema">Teste de Sistema</option>
                       
                     </select>
-                    <select value={logFiltroStatus} onChange={(e) => (setLogFiltroStatus)(e.target.value)} className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                    <select value={logFiltroStatus} onChange={(e) => update({ status: e.target.value })} aria-label="Filtrar por status" className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                       
                         <option value="" disabled>Qualquer status</option>
                       
@@ -302,7 +308,7 @@ export function NotificacoesPage() {
                   </div>
                 )}
                 <div className="divide-y border-b">
-                  {logs.map((log: any) => (
+                  {logs.map((log) => (
                     <div key={log.id} className="flex items-center justify-between p-4 hover:bg-muted/50 transition-colors">
                       <div className="flex items-start gap-4">
                         <div className="mt-1">
@@ -343,28 +349,8 @@ export function NotificacoesPage() {
                   )}
                 </div>
               </div>
-              <div className="p-4 flex items-center justify-between text-sm text-muted-foreground">
-                <div>
-                  Mostrando página {paginacao.pagina_atual} de {paginacao.total_paginas} (Total: {paginacao.total_itens})
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!paginacao.tem_anterior}
-                    onClick={() => setPagina(p => p - 1)}
-                  >
-                    <ChevronLeft className="w-4 h-4 mr-1" /> Anterior
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!paginacao.tem_proxima}
-                    onClick={() => setPagina(p => p + 1)}
-                  >
-                    Próxima <ChevronRight className="w-4 h-4 ml-1" />
-                  </Button>
-                </div>
+              <div className="px-4 pb-4">
+                <Pagination paginacao={paginacao} onPage={setPage} rotulo="registros" isLoading={logsLoading} />
               </div>
             </Card>
           </div>)}
