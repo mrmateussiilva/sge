@@ -1,40 +1,44 @@
-import type { LogsResponse } from '@/types'
-import { useSearchParams } from 'react-router-dom'
-import { useUrlParam } from '@/hooks/useUrlParam'
+import type { LogItem, LogsResponse, Paginacao } from '@/types'
 import { QueryError } from '@/components/common/QueryError'
+import { EmptyState, FetchingBar, TableSkeleton } from '@/components/common/QueryStates'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
-import {
-  History,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  User,
-  Clock,
-  Layers,
-} from 'lucide-react'
+import { useTableState } from '@/hooks/useTableState'
+import { History, Search, User, Clock, Layers } from 'lucide-react'
 import { api } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { Pagination } from '@/components/ui/pagination'
+
+const PAGINACAO_VAZIA: Paginacao = {
+  pagina_atual: 1,
+  total_paginas: 1,
+  total_itens: 0,
+  tem_proxima: false,
+  tem_anterior: false,
+  itens_por_pagina: 20,
+}
 
 export function LogsPage() {
-  const [paginaParam, setPaginaParam] = useUrlParam('page', '1')
-  const [searchParams, setSearchParams] = useSearchParams()
+  const { page, sort, direction, setPage, setSort, update, searchParams } = useTableState({
+    defaultSort: 'data',
+    defaultDirection: 'desc',
+  })
   const busca = searchParams.get('busca') ?? ''
   const acaoFiltro = searchParams.get('acao') ?? ''
-  const pagina = Math.max(1, Number(paginaParam) || 1)
-  const setPagina = (valor: number | ((atual: number) => number)) =>
-    setPaginaParam(String(typeof valor === 'function' ? valor(pagina) : valor))
   const debouncedBusca = useDebounce(busca, 350)
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['logs', pagina, debouncedBusca, acaoFiltro],
+    queryKey: ['logs', page, debouncedBusca, acaoFiltro, sort, direction],
     queryFn: () => {
       const params = new URLSearchParams()
-      params.set('page', String(pagina))
+      params.set('page', String(page))
       params.set('page_size', '20')
+      params.set('sort', sort)
+      params.set('direction', direction)
       if (debouncedBusca.trim()) params.set('busca', debouncedBusca.trim())
       if (acaoFiltro) params.set('acao', acaoFiltro)
       return api.get<LogsResponse>(`/api/v1/logs/?${params.toString()}`)
@@ -42,37 +46,13 @@ export function LogsPage() {
     placeholderData: keepPreviousData,
   })
 
-  const itens = data?.itens || []
-  const paginacao = data?.paginacao || {
-    pagina_atual: 1,
-    total_paginas: 1,
-    total_itens: 0,
-    tem_proxima: false,
-    tem_anterior: false,
-  }
-  const acoesDisponiveis = data?.acoes_disponiveis || []
+  const itens = data?.itens ?? []
+  const paginacao = data?.paginacao ?? PAGINACAO_VAZIA
+  const acoesDisponiveis = data?.acoes_disponiveis ?? []
 
-  // Uma única atualização da URL: setSearchParams não enfileira chamadas seguidas
-  function atualizarFiltro(chave: 'busca' | 'acao', valor: string) {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (valor) next.set(chave, valor)
-        else next.delete(chave)
-        next.delete('page')
-        return next
-      },
-      { replace: true }
-    )
-  }
-
-  function handleBuscaChange(valor: string) {
-    atualizarFiltro('busca', valor)
-  }
-
-  function handleAcaoChange(acao: string) {
-    atualizarFiltro('acao', acao)
-  }
+  // Filtros e página mudam juntos numa única atualização da URL (volta para a página 1)
+  const handleBuscaChange = (valor: string) => update({ busca: valor })
+  const handleAcaoChange = (acao: string) => update({ acao })
 
   function renderAcaoBadge(acao: string) {
     switch (acao) {
@@ -112,6 +92,66 @@ export function LogsPage() {
         return <Badge variant="outline">{acao}</Badge>
     }
   }
+
+  const colunas: Column<LogItem>[] = [
+    {
+      key: 'data',
+      header: 'Data / Hora',
+      sortKey: 'data',
+      nowrap: true,
+      className: 'text-xs text-muted-foreground font-mono',
+      cell: (log) => (
+        <div className="flex items-center gap-1.5">
+          <Clock className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>{log.data_formatada}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'acao',
+      header: 'Ação',
+      sortKey: 'acao',
+      nowrap: true,
+      cell: (log) => renderAcaoBadge(log.acao),
+    },
+    {
+      key: 'usuario',
+      header: 'Usuário',
+      sortKey: 'usuario',
+      nowrap: true,
+      className: 'font-medium text-foreground',
+      cell: (log) => (
+        <div className="flex items-center gap-1.5">
+          <User className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>{log.usuario}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'modelo',
+      header: 'Módulo',
+      sortKey: 'modelo',
+      nowrap: true,
+      className: 'text-xs text-muted-foreground',
+      cell: (log) =>
+        log.modelo ? (
+          <div className="flex items-center gap-1">
+            <Layers className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+            <span>{log.modelo}</span>
+          </div>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      key: 'descricao',
+      header: 'Descrição do Evento',
+      sortKey: 'descricao',
+      mobile: 'primary',
+      className: 'text-foreground max-w-md',
+      cell: (log) => log.descricao,
+    },
+  ]
 
   return (
     <div className="space-y-6">
@@ -165,113 +205,35 @@ export function LogsPage() {
 
       {/* Tabela de Logs */}
       <Card>
-        {/* Barra de progresso sutil para re-fetches */}
-        <div
-          className={`h-0.5 rounded-t-xl transition-all duration-300 ${
-            isFetching && !isLoading ? 'bg-primary animate-pulse' : 'bg-transparent'
-          }`}
-        />
+        <FetchingBar active={isFetching && !isLoading} />
         <CardContent className="p-0">
           {isError && !data ? (
             <QueryError error={error} onRetry={() => refetch()} />
           ) : isLoading ? (
-            <div className="p-12 text-center text-sm text-muted-foreground">
-              Carregando registros de auditoria...
-            </div>
+            <TableSkeleton rows={8} columns={5} />
           ) : itens.length === 0 ? (
-            <div className="p-12 text-center space-y-2">
-              <History className="w-10 h-10 text-muted-foreground/60 mx-auto" />
-              <p className="font-semibold text-sm text-foreground">
-                Nenhum registro encontrado
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Tente ajustar os filtros ou os termos de pesquisa acima.
-              </p>
-            </div>
+            <EmptyState
+              icon={History}
+              title="Nenhum registro encontrado"
+              description="Tente ajustar os filtros ou os termos de pesquisa acima."
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs uppercase bg-muted/50 text-muted-foreground border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3.5 font-semibold">Data / Hora</th>
-                    <th className="px-4 py-3.5 font-semibold">Ação</th>
-                    <th className="px-4 py-3.5 font-semibold">Usuário</th>
-                    <th className="px-4 py-3.5 font-semibold">Módulo</th>
-                    <th className="px-4 py-3.5 font-semibold">Descrição do Evento</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {itens.map((log) => (
-                    <tr key={log.id} className="hover:bg-muted/40 transition-colors">
-                      <td className="px-4 py-3.5 whitespace-nowrap text-xs text-muted-foreground font-mono">
-                        <div className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                          <span>{log.data_formatada}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        {renderAcaoBadge(log.acao)}
-                      </td>
-                      <td className="px-4 py-3.5 font-medium text-foreground whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-muted-foreground" />
-                          <span>{log.usuario}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-muted-foreground whitespace-nowrap">
-                        {log.modelo ? (
-                          <div className="flex items-center gap-1">
-                            <Layers className="w-3 h-3 text-muted-foreground" />
-                            <span>{log.modelo}</span>
-                          </div>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-foreground max-w-md">
-                        {log.descricao}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              ariaLabel="Registros de auditoria"
+              columns={colunas}
+              rows={itens}
+              rowKey={(log) => log.id}
+              sort={sort}
+              direction={direction}
+              onSort={setSort}
+              stickyHeader
+              maxHeight="70vh"
+            />
           )}
         </CardContent>
       </Card>
 
-      {/* Barra de Paginação */}
-      {paginacao.total_paginas > 1 && (
-        <div className="flex items-center justify-between gap-4 pt-2">
-          <div className="text-xs text-muted-foreground">
-            Página <span className="font-semibold text-foreground">{paginacao.pagina_atual}</span> de{' '}
-            <span className="font-semibold text-foreground">{paginacao.total_paginas}</span> ({paginacao.total_itens} registros)
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPagina((p) => Math.max(1, p - 1))}
-              disabled={!paginacao.tem_anterior || isLoading}
-              className="gap-1 h-8 text-xs"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Anterior</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPagina((p) => p + 1)}
-              disabled={!paginacao.tem_proxima || isLoading}
-              className="gap-1 h-8 text-xs"
-            >
-              <span>Próxima</span>
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-      )}
+      <Pagination paginacao={paginacao} onPage={setPage} rotulo="registros" isLoading={isLoading} />
     </div>
   )
 }
