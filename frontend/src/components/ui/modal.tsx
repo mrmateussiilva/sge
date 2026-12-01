@@ -39,7 +39,13 @@ export function Modal({
       if (!dialogRef.current) return []
       return Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null)
+      ).filter(
+        (el) =>
+          !el.hasAttribute('disabled') &&
+          !el.hidden &&
+          el.getAttribute('aria-hidden') !== 'true' &&
+          !(el instanceof HTMLInputElement && el.type === 'hidden')
+      )
     }
 
     function handleKeyDown(e: KeyboardEvent) {

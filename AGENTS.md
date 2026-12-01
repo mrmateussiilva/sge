@@ -32,6 +32,7 @@ cd frontend
 npm install
 npm run dev
 npm run build
+npm test          # Vitest (jsdom + Testing Library); npm run test:watch para modo watch
 ```
 
 Para Docker:
@@ -108,6 +109,7 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - **Estado na URL**: Sincronize filtros e paginacao com `useSearchParams` sempre que fizer sentido para manter historico e permitir compartilhamento.
 - **Exclusoes Seguras**: Modais destrutivos devem exigir digitacao de confirmacao (ex: `EXCLUIR`) antes de habilitar a exclusao.
 - **Rotas SPA no Django (`core/urls.py`)**: Ao adicionar qualquer rota de primeiro nível no React Router (`frontend/src/App.tsx`), inclua imediatamente o prefixo correspondente na regex `spa_routes` em `core/urls.py` (`r'^(?:produtos|movimentacoes|ordens|notas-fiscais|...)(?:/.*)?$'`). Caso contrário, requisições diretas ou recarregamentos de página (F5) retornarão erro HTTP `404 Not Found` no Django.
+- Testes do frontend ficam ao lado do codigo (`*.test.ts(x)`), com setup em `frontend/src/test/setup.ts`. Ao mexer em `Modal`, `ConfirmDeleteModal`, `api/client.ts` ou hooks, rode `npm test`.
 - Em producao, o build do React (`dist/`) e servido pelo Django via `spa_view` e WhiteNoise. Rode `npm run build` na pasta `frontend` para checar tipos com TypeScript antes de concluir tarefas de frontend.
 
 ## Integracao Omie (Recebimento NF-e de Fornecedores)
