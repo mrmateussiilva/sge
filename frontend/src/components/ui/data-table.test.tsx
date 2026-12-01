@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DataTable, type Column } from './data-table'
 
 interface Item {
@@ -9,6 +9,21 @@ interface Item {
   nome: string
   qtd: number
 }
+
+/** Simula a largura da tela: jsdom não tem matchMedia (o padrão do hook é o layout desktop). */
+function usarLargura(tipo: 'mobile' | 'desktop') {
+  window.matchMedia = ((query: string) => ({
+    matches: tipo === 'desktop',
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+}
+
+afterEach(() => {
+  // @ts-expect-error volta ao ambiente padrão do jsdom (sem matchMedia)
+  delete window.matchMedia
+})
 
 const rows: Item[] = [
   { id: 1, nome: 'Papel', qtd: 10 },
@@ -42,7 +57,22 @@ describe('DataTable', () => {
     expect(within(tabela).getAllByText('segredo-desktop')).toHaveLength(2) // uma por linha
   })
 
+  it('renderiza só um layout por vez: tabela no desktop, lista de cards no mobile', () => {
+    usarLargura('desktop')
+    const { unmount } = setup()
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).toBeNull()
+    unmount()
+    usarLargura('mobile')
+    setup()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Itens' })).toBeInTheDocument()
+    // sem DOM duplicado: cada ação existe uma única vez por linha
+    expect(screen.getAllByRole('button', { name: 'Editar Papel' })).toHaveLength(1)
+  })
+
   it('renderiza cards mobile: título, detalhes rotulados e ações; oculta colunas hidden', () => {
+    usarLargura('mobile')
     setup()
     const lista = screen.getByRole('list', { name: 'Itens' })
     const cards = within(lista).getAllByRole('listitem')
@@ -139,12 +169,53 @@ describe('DataTable', () => {
       { key: 'nome', header: 'Nome', mobile: 'primary', cell: (r) => `#${r.id}`, mobileCell: (r) => `Ordem #${r.id}` },
       { key: 'acoes', header: 'Ações', align: 'right', mobile: 'actions', cell: () => <span>ver</span> },
     ]
-    render(<DataTable columns={cols} rows={rows} rowKey={(r) => r.id} ariaLabel="Itens" />)
+    const { unmount } = render(<DataTable columns={cols} rows={rows} rowKey={(r) => r.id} ariaLabel="Itens" />)
     const tabela = screen.getByRole('table')
     expect(within(tabela).getByText('#1')).toBeInTheDocument()
     expect(within(tabela).queryByText('Ordem #1')).toBeNull()
-    expect(within(screen.getByRole('list')).getByText('Ordem #1')).toBeInTheDocument()
     expect(within(tabela).getByRole('columnheader', { name: 'Ações' })).toHaveClass('text-right')
     expect(within(tabela).getAllByText('ver')[0].closest('td')).toHaveClass('text-right')
+    unmount()
+    usarLargura('mobile')
+    render(<DataTable columns={cols} rows={rows} rowKey={(r) => r.id} ariaLabel="Itens" />)
+    expect(within(screen.getByRole('list')).getByText('Ordem #1')).toBeInTheDocument()
+  })
+
+  it('selecionar todos fica indeterminado com seleção parcial; mobileRowClassName só afeta o card', () => {
+    const props = {
+      columns,
+      rows,
+      rowKey: (r: Item) => r.id,
+      ariaLabel: 'Itens',
+      rowClassName: () => 'classe-comum',
+      mobileRowClassName: () => 'so-mobile',
+      selection: { selectedKeys: [1], onChange: () => {}, getLabel: (r: Item) => r.nome },
+    }
+    const { unmount } = render(<DataTable {...props} />)
+    const tabela0 = screen.getByRole('table')
+    expect(within(tabela0).getByText('Papel').closest('tr')).toHaveClass('classe-comum')
+    expect(within(tabela0).getByText('Papel').closest('tr')).not.toHaveClass('so-mobile')
+    unmount()
+    usarLargura('mobile')
+    render(<DataTable {...props} />)
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')[0]).toHaveClass('classe-comum', 'so-mobile')
+  })
+
+  it('selecionar todos fica indeterminado com seleção parcial (desktop)', () => {
+    render(
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        ariaLabel="Itens"
+        rowClassName={() => 'classe-comum'}
+        mobileRowClassName={() => 'so-mobile'}
+        selection={{ selectedKeys: [1], onChange: () => {}, getLabel: (r) => r.nome }}
+      />
+    )
+    const tabela = screen.getByRole('table')
+    const todos = within(tabela).getByRole('checkbox', { name: 'Selecionar todos os itens da página' }) as HTMLInputElement
+    expect(todos.indeterminate).toBe(true)
+    expect(todos.checked).toBe(false)
   })
 })

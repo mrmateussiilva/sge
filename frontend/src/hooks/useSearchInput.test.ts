@@ -22,4 +22,12 @@ describe('useSearchInput', () => {
     act(() => vi.advanceTimersByTime(350))
     expect(result.current.debounced).toBe('tin')
   })
+
+  it('set altera só o campo, sem chamar onCommit', () => {
+    const onCommit = vi.fn()
+    const { result } = renderHook(() => useSearchInput('abc', onCommit))
+    act(() => result.current.set(''))
+    expect(result.current.value).toBe('')
+    expect(onCommit).not.toHaveBeenCalled()
+  })
 })

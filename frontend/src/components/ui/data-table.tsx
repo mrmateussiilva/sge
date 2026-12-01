@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { Table, TableContainer, TBody, Td, THead, Th, Tr, type SortDirection } from './table'
 
 export interface Column<T> {
@@ -44,6 +45,8 @@ interface DataTableProps<T> {
   onSort?: (key: string) => void
   onRowClick?: (row: T) => void
   rowClassName?: (row: T) => string | undefined
+  /** Classe extra só no card mobile (ex.: borda colorida por status). */
+  mobileRowClassName?: (row: T) => string | undefined
   selection?: Selection<T>
   stickyHeader?: boolean
   maxHeight?: string
@@ -59,6 +62,8 @@ const INTERATIVO = 'button, a, input, select, textarea, label'
 
 /**
  * Tabela em `md+` e lista de cards abaixo de `md`, a partir da mesma definição de colunas.
+ * Renderiza só uma das duas (via matchMedia): sem DOM duplicado, sem conteúdo repetido para
+ * leitores de tela e sem seletores ambíguos em testes.
  */
 export function DataTable<T>({
   columns,
@@ -70,6 +75,7 @@ export function DataTable<T>({
   onSort,
   onRowClick,
   rowClassName,
+  mobileRowClassName,
   selection,
   stickyHeader,
   maxHeight,
@@ -77,6 +83,7 @@ export function DataTable<T>({
   const chaves = rows.map(rowKey)
   const selecionadas = new Set(selection?.selectedKeys ?? [])
   const todasSelecionadas = chaves.length > 0 && chaves.every((k) => selecionadas.has(k))
+  const algumaSelecionada = chaves.some((k) => selecionadas.has(k))
 
   function alternarTodas() {
     if (!selection) return
@@ -107,15 +114,16 @@ export function DataTable<T>({
     }
   }
 
+  const desktop = useMediaQuery('(min-width: 768px)')
   const interativa = Boolean(onRowClick)
   const colunasMobile = columns.filter((c) => c.mobile !== 'hidden')
   const titulo = colunasMobile.filter((c) => c.mobile === 'primary')
   const detalhes = colunasMobile.filter((c) => (c.mobile ?? 'secondary') === 'secondary')
   const acoes = colunasMobile.filter((c) => c.mobile === 'actions')
 
-  return (
-    <>
-      <TableContainer maxHeight={maxHeight} className="hidden md:block">
+  if (desktop) {
+    return (
+      <TableContainer maxHeight={maxHeight}>
         <Table aria-label={ariaLabel} stickyHeader={stickyHeader}>
           <THead>
             <tr>
@@ -125,8 +133,11 @@ export function DataTable<T>({
                     type="checkbox"
                     aria-label="Selecionar todos os itens da página"
                     checked={todasSelecionadas}
+                    ref={(input) => {
+                      if (input) input.indeterminate = algumaSelecionada && !todasSelecionadas
+                    }}
                     onChange={alternarTodas}
-                    className="rounded border-input"
+                    className="h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
                   />
                 </Th>
               )}
@@ -168,7 +179,7 @@ export function DataTable<T>({
                         aria-label={`Selecionar ${selection.getLabel(row)}`}
                         checked={selecionadas.has(chave)}
                         onChange={() => alternarLinha(chave)}
-                        className="rounded border-input"
+                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
                       />
                     </Td>
                   )}
@@ -188,8 +199,11 @@ export function DataTable<T>({
           </TBody>
         </Table>
       </TableContainer>
+    )
+  }
 
-      <ul aria-label={ariaLabel} className="md:hidden divide-y divide-border">
+  return (
+      <ul aria-label={ariaLabel} className="divide-y divide-border">
         {rows.map((row, i) => {
           const chave = chaves[i]
           return (
@@ -199,7 +213,8 @@ export function DataTable<T>({
                 'p-4 space-y-2',
                 interativa && 'cursor-pointer',
                 selection && selecionadas.has(chave) && 'bg-primary/5',
-                rowClassName?.(row)
+                rowClassName?.(row),
+                mobileRowClassName?.(row)
               )}
               onClick={interativa ? (e) => cliqueLinha(e, row) : undefined}
             >
@@ -210,7 +225,7 @@ export function DataTable<T>({
                     aria-label={`Selecionar ${selection.getLabel(row)}`}
                     checked={selecionadas.has(chave)}
                     onChange={() => alternarLinha(chave)}
-                    className="mt-1 rounded border-input"
+                    className="mt-1 h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
                   />
                 )}
                 <div className="min-w-0 flex-1 space-y-0.5 font-medium text-foreground">
@@ -244,6 +259,5 @@ export function DataTable<T>({
           )
         })}
       </ul>
-    </>
   )
 }

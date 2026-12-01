@@ -15,5 +15,8 @@ export function useSearchInput(inicial: string, onCommit: (valor: string) => voi
     onCommit(novo)
   }
 
-  return { value, debounced, onChange }
+  /** Altera só o campo (sem onCommit): use quando a URL é atualizada junto com outros filtros. */
+  const set = (novo: string) => setValue(novo)
+
+  return { value, debounced, onChange, set }
 }
