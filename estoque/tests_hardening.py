@@ -143,3 +143,14 @@ class SaidaSemSaldoTests(TestCase):
             )
         prod.refresh_from_db()
         self.assertEqual(prod.quantidade_base, Decimal('5.00'))
+
+
+class HealthCheckTests(TestCase):
+    def test_health_responde_para_loopback_mesmo_com_allowed_hosts_so_do_dominio(self):
+        from django.conf import settings
+        # healthchecks (Docker/CI) chamam http://127.0.0.1:PORT/health/
+        self.assertIn('127.0.0.1', settings.ALLOWED_HOSTS)
+        self.assertIn('localhost', settings.ALLOWED_HOSTS)
+        resp = self.client.get(reverse('health_check'), HTTP_HOST='127.0.0.1:8000')
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['ok'])

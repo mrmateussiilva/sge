@@ -29,7 +29,9 @@ if not _hosts_configurados:
     if not DEBUG and not _em_teste:
         raise ImproperlyConfigured('DJANGO_ALLOWED_HOSTS é obrigatório quando DEBUG=False.')
     _hosts_configurados = ['localhost', '127.0.0.1', '[::1]']
-ALLOWED_HOSTS = _hosts_configurados
+# Loopback sempre permitido: healthchecks (Docker/CI) chamam http://127.0.0.1:PORT/health/.
+# Não amplia a superfície de ataque: só o próprio host consegue enviar esse cabeçalho Host.
+ALLOWED_HOSTS = list(dict.fromkeys([*_hosts_configurados, '127.0.0.1', 'localhost']))
 
 # Domínios confiáveis para CSRF (necessário para requisições com Origin no Django 4+)
 _trusted_origins = [
