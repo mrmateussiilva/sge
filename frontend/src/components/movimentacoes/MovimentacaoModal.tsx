@@ -11,6 +11,7 @@ import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
 import { FormField } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 
 const BarcodeScannerModal = lazy(() =>
   import('@/components/common/BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal }))
@@ -313,14 +314,11 @@ export function MovimentacaoModal({
               </span>
             )}
           </div>
-          <Input
+          <NumberInput
             id="mov-quantidade"
-            type="number"
-            step="0.01"
-            min="0.01"
-            placeholder="Ex: 10.50"
+            placeholder="Ex: 10,50"
             value={quantidadeStr}
-            onChange={(e) => setQuantidadeStr(e.target.value)}
+            onValueChange={setQuantidadeStr}
             className="text-lg font-semibold"
             required
             autoFocus

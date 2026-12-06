@@ -30,6 +30,7 @@ import type {
   OrdensPendentesResponse,
 } from '@/types'
 import { FormField } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 
 interface OmieImportarModalProps {
   nota: NotaOmie | null
@@ -743,13 +744,10 @@ export function OmieImportarModal({
                       {/* Quantidade faturada na NF-e */}
                       <FormField label="Qtd NF-e" required className="md:col-span-2 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                         {(campo) => (
-                          <Input {...campo}
-                            type="number"
-                            step="0.01"
-                            min="0.01"
+                          <NumberInput {...campo}
                             value={item.quantidade}
-                            onChange={(e) =>
-                              atualizarItem(item.idx, { quantidade: e.target.value })
+                            onValueChange={(v) =>
+                              atualizarItem(item.idx, { quantidade: v })
                             }
                             className="h-8 text-xs font-semibold"
                             required
@@ -772,13 +770,10 @@ export function OmieImportarModal({
                             </span>
                           )}
                         </div>
-                        <Input
-                          type="number"
-                          step="any"
-                          min="0.0001"
+                        <NumberInput
                           value={item.fator_conversao}
-                          onChange={(e) =>
-                            atualizarItem(item.idx, { fator_conversao: e.target.value })
+                          onValueChange={(v) =>
+                            atualizarItem(item.idx, { fator_conversao: v })
                           }
                           placeholder="1"
                           className="h-8 text-xs font-semibold"

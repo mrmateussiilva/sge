@@ -10,6 +10,7 @@ import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
 import { FormField } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 
 interface ItemLinha {
   id: string
@@ -276,28 +277,22 @@ export function OrdemFormModal({
                   </div>
 
                   <div className="col-span-3 sm:col-span-2">
-                    <Input
+                    <NumberInput
                       aria-label="Quantidade do item"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
                       placeholder="Qtd"
                       value={item.quantidade}
-                      onChange={(e) => handleItemChange(idx, 'quantidade', e.target.value)}
+                      onValueChange={(v) => handleItemChange(idx, 'quantidade', v)}
                       className="h-8 text-xs font-semibold"
                       required
                     />
                   </div>
 
                   <div className="col-span-3 sm:col-span-2">
-                    <Input
+                    <NumberInput
                       aria-label="Preço unitário do item"
-                      type="number"
-                      step="0.01"
-                      min="0"
                       placeholder="Preço R$"
                       value={item.preco_unitario}
-                      onChange={(e) => handleItemChange(idx, 'preco_unitario', e.target.value)}
+                      onValueChange={(v) => handleItemChange(idx, 'preco_unitario', v)}
                       className="h-8 text-xs font-semibold"
                     />
                   </div>

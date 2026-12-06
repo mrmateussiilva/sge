@@ -10,6 +10,7 @@ import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
 import { api, getErrorMessage } from '@/api/client'
 import type { ProdutoItem } from '@/types'
 import { FormField } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 
 interface OpcoesProduto {
   ok: boolean
@@ -310,26 +311,20 @@ export function ProdutoFormModal({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FormField label={<>{isEditing ? 'Ajustar Saldo Atual' : 'Saldo Inicial'} ({unidadeMedida})</>}>
               {(campo) => (
-                <Input {...campo}
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
+                <NumberInput {...campo}
+                  placeholder="0,00"
                   value={quantidadeBase}
-                  onChange={(e) => setQuantidadeBase(e.target.value)}
+                  onValueChange={setQuantidadeBase}
                 />
               )}
             </FormField>
 
             <FormField label={<>Estoque Mínimo de Alerta ({unidadeMedida})</>}>
               {(campo) => (
-                <Input {...campo}
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Ex: 50.00"
+                <NumberInput {...campo}
+                  placeholder="Ex: 50,00"
                   value={estoqueMinimo}
-                  onChange={(e) => setEstoqueMinimo(e.target.value)}
+                  onValueChange={setEstoqueMinimo}
                 />
               )}
             </FormField>
@@ -345,13 +340,10 @@ export function ProdutoFormModal({
             </h4>
             <FormField label="Metros por Rolo (Estimativa)" className="max-w-xs">
               {(campo) => (
-                <Input {...campo}
-                  type="number"
-                  step="0.01"
-                  min="0"
+                <NumberInput {...campo}
                   placeholder="Ex: 100"
                   value={metrosPorRolo}
-                  onChange={(e) => setMetrosPorRolo(e.target.value)}
+                  onValueChange={setMetrosPorRolo}
                 />
               )}
             </FormField>
@@ -397,13 +389,10 @@ export function ProdutoFormModal({
 
               <FormField label="Litros por Frasco/Vidro">
                 {(campo) => (
-                  <Input {...campo}
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="Ex: 1.00"
+                  <NumberInput {...campo}
+                    placeholder="Ex: 1,00"
                     value={litrosPorVidro}
-                    onChange={(e) => setLitrosPorVidro(e.target.value)}
+                    onValueChange={setLitrosPorVidro}
                   />
                 )}
               </FormField>
@@ -420,26 +409,20 @@ export function ProdutoFormModal({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FormField label="Preço de Custo (R$)">
               {(campo) => (
-                <Input {...campo}
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Ex: 15.50"
+                <NumberInput {...campo}
+                  placeholder="Ex: 15,50"
                   value={precoCusto}
-                  onChange={(e) => setPrecoCusto(e.target.value)}
+                  onValueChange={setPrecoCusto}
                 />
               )}
             </FormField>
 
             <FormField label="Preço de Venda (R$)">
               {(campo) => (
-                <Input {...campo}
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Ex: 28.00"
+                <NumberInput {...campo}
+                  placeholder="Ex: 28,00"
                   value={precoVenda}
-                  onChange={(e) => setPrecoVenda(e.target.value)}
+                  onValueChange={setPrecoVenda}
                 />
               )}
             </FormField>
