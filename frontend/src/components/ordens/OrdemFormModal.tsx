@@ -303,14 +303,17 @@ export function OrdemFormModal({
 
                   <div className="col-span-2 sm:col-span-1 text-right">
                     {itens.length > 1 && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => handleRemoveItem(idx)}
-                        className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
                         title="Remover linha"
+                        aria-label="Remover linha"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>

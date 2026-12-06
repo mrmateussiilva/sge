@@ -703,32 +703,44 @@ export function NotasFiscaisPage() {
                           )}
 
                           {/* Botão Ver DANFE (PDF) */}
-                          <button
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => abrirDanfe(nota)}
                             title="Visualizar DANFE (PDF da NF-e)"
-                            className="p-2 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-primary transition-colors flex items-center gap-1.5 text-xs"
+                            aria-label="Visualizar DANFE (PDF da NF-e)"
+                            className="gap-1.5"
                           >
                             <FileText className="w-4 h-4 text-primary" />
                             <span className="hidden sm:inline font-medium">DANFE</span>
-                          </button>
+                          </Button>
 
                           {/* Botão Copiar Chave */}
-                          <button
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
                             onClick={() => copiarChave(nota.chave_nfe)}
                             title="Copiar Chave de Acesso (44 dígitos)"
-                            className="p-2 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                            aria-label="Copiar chave de acesso (44 dígitos)"
+                            className="h-8 w-8"
                           >
                             {chaveCopiada === nota.chave_nfe ? (
                               <Check className="w-4 h-4 text-emerald-500" />
                             ) : (
                               <Copy className="w-4 h-4" />
                             )}
-                          </button>
+                          </Button>
 
                           {/* Botão Expandir / Recolher */}
-                          <button
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => toggleExpansao(nota.id_receb)}
-                            className="flex items-center gap-1 px-3 py-2 rounded-lg border border-border hover:bg-muted text-xs font-medium text-foreground transition-colors"
+                            aria-expanded={expandida}
+                            className="gap-1"
                           >
                             <span>{temItens ? `${nota.itens.length} itens` : 'Detalhes'}</span>
                             {expandida ? (
@@ -736,7 +748,7 @@ export function NotasFiscaisPage() {
                             ) : (
                               <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </div>

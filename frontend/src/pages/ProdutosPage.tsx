@@ -332,15 +332,17 @@ export function ProdutosPage() {
           </button>
         ))}
 
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => setModalCategoriaOpen(true)}
-          className="flex items-center gap-1 px-3 py-1.5 ml-2 text-xs font-medium text-muted-foreground hover:text-primary hover:bg-muted/60 rounded-md transition-colors whitespace-nowrap"
+          className="ml-2 gap-1 whitespace-nowrap text-muted-foreground hover:text-primary"
           title="Cadastrar nova categoria de insumo"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Nova Categoria</span>
-        </button>
+        </Button>
       </div>
 
       {/* Search and Filters Bar */}
