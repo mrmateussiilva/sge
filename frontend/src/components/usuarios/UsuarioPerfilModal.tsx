@@ -5,6 +5,9 @@ import { ShieldAlert, UserCheck, Shield } from 'lucide-react'
 import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
+import { FormField } from '@/components/ui/field'
 
 interface UsuarioPerfilModalProps {
   isOpen: boolean
@@ -114,32 +117,29 @@ export function UsuarioPerfilModal({
         </div>
 
         {/* Perfil Operacional */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Perfil de Permissões
-          </label>
-          <select
-            value={grupoId}
-            onChange={(e) => setGrupoId(e.target.value)}
-            className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-colors"
-          >
-            <option value="">Sem perfil atribuído</option>
-            {perfis.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome} ({p.interno})
-              </option>
-            ))}
-          </select>
-        </div>
+        <FormField label="Perfil de Permissões">
+          {(campo) => (
+            <Select {...campo}
+              value={grupoId}
+              onChange={(e) => setGrupoId(e.target.value)}
+            >
+              <option value="">Sem perfil atribuído</option>
+              {perfis.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nome} ({p.interno})
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
 
         {/* Status Ativo */}
         <div className="space-y-3 pt-2 border-t border-border">
           <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-border bg-card cursor-pointer hover:bg-muted/40 transition-colors">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
-              className="mt-0.5 rounded border-gray-300 text-primary focus:ring-primary h-4 w-4"
+              className="mt-0.5"
             />
             <div className="space-y-0.5 text-xs">
               <span className="font-semibold text-foreground">Conta Ativa</span>
@@ -150,11 +150,10 @@ export function UsuarioPerfilModal({
           </label>
 
           <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-border bg-card cursor-pointer hover:bg-muted/40 transition-colors">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={isSuperuser}
               onChange={(e) => setIsSuperuser(e.target.checked)}
-              className="mt-0.5 rounded border-gray-300 text-primary focus:ring-primary h-4 w-4"
+              className="mt-0.5"
             />
             <div className="space-y-0.5 text-xs">
               <span className="font-semibold text-foreground flex items-center gap-1.5">

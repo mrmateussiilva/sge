@@ -79,6 +79,7 @@ export function DashboardChart() {
             <div className="flex items-center gap-1.5 text-xs bg-muted/50 px-2 py-1 rounded-lg border border-border">
               <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
               <select
+                aria-label="Ano"
                 value={ano || data?.ano_selecionado || ''}
                 onChange={(e) => setAno(Number(e.target.value))}
                 className="bg-transparent font-semibold text-foreground focus:outline-none cursor-pointer"

@@ -5,9 +5,12 @@ import { Plus, Trash2, Loader2, Calculator } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
+import { FormField } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 
 interface ItemLinha {
   id: string
@@ -213,34 +216,31 @@ export function OrdemFormModal({
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-1">
-              Fornecedor
-            </label>
-            <select
-              value={fornecedorId}
-              onChange={(e) => setFornecedorId(e.target.value)}
-              className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            >
-              <option value="">Selecione um fornecedor...</option>
-              {fornecedoresData?.itens?.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.nome}
-                </option>
-              ))}
-            </select>
-          </div>
+          <FormField label="Fornecedor">
+            {(campo) => (
+              <Select {...campo}
+                value={fornecedorId}
+                onChange={(e) => setFornecedorId(e.target.value)}
+              >
+                <option value="">Selecione um fornecedor...</option>
+                {fornecedoresData?.itens?.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.nome}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
 
-          <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-1">
-              Observações / Referência
-            </label>
-            <Input
-              placeholder="Ex: Pedido ref. reposição mensal ou NF 8452"
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
-            />
-          </div>
+          <FormField label="Observações / Referência">
+            {(campo) => (
+              <Input {...campo}
+                placeholder="Ex: Pedido ref. reposição mensal ou NF 8452"
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value)}
+              />
+            )}
+          </FormField>
         </div>
 
         {/* Lista Dinâmica de Itens */}
@@ -277,28 +277,22 @@ export function OrdemFormModal({
                   </div>
 
                   <div className="col-span-3 sm:col-span-2">
-                    <Input
+                    <NumberInput
                       aria-label="Quantidade do item"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
                       placeholder="Qtd"
                       value={item.quantidade}
-                      onChange={(e) => handleItemChange(idx, 'quantidade', e.target.value)}
+                      onValueChange={(v) => handleItemChange(idx, 'quantidade', v)}
                       className="h-8 text-xs font-semibold"
                       required
                     />
                   </div>
 
                   <div className="col-span-3 sm:col-span-2">
-                    <Input
+                    <NumberInput
                       aria-label="Preço unitário do item"
-                      type="number"
-                      step="0.01"
-                      min="0"
                       placeholder="Preço R$"
                       value={item.preco_unitario}
-                      onChange={(e) => handleItemChange(idx, 'preco_unitario', e.target.value)}
+                      onValueChange={(v) => handleItemChange(idx, 'preco_unitario', v)}
                       className="h-8 text-xs font-semibold"
                     />
                   </div>
@@ -309,14 +303,17 @@ export function OrdemFormModal({
 
                   <div className="col-span-2 sm:col-span-1 text-right">
                     {itens.length > 1 && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => handleRemoveItem(idx)}
-                        className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
                         title="Remover linha"
+                        aria-label="Remover linha"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>

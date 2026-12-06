@@ -5,7 +5,6 @@ import { useSearchInput } from '@/hooks/useSearchInput'
 import { useTableState } from '@/hooks/useTableState'
 import { toast } from 'sonner'
 import {
-  Search,
   Plus,
   Boxes,
   Eye,
@@ -21,6 +20,8 @@ import {
 import { api, getErrorMessage } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { SearchInput } from '@/components/ui/search-input'
 import { Badge } from '@/components/ui/badge'
 import { Modal } from '@/components/ui/modal'
 import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
@@ -32,6 +33,7 @@ import { MovimentacaoModal } from '@/components/movimentacoes/MovimentacaoModal'
 import { ProdutoFormModal } from '@/components/produtos/ProdutoFormModal'
 import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
 import type { Paginacao, ProdutosResponse, ProdutoItem } from '@/types'
+import { Select } from '@/components/ui/select'
 
 const PAGINACAO_VAZIA: Paginacao = {
   pagina_atual: 1,
@@ -330,30 +332,28 @@ export function ProdutosPage() {
           </button>
         ))}
 
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => setModalCategoriaOpen(true)}
-          className="flex items-center gap-1 px-3 py-1.5 ml-2 text-xs font-medium text-muted-foreground hover:text-primary hover:bg-muted/60 rounded-md transition-colors whitespace-nowrap"
+          className="ml-2 gap-1 whitespace-nowrap text-muted-foreground hover:text-primary"
           title="Cadastrar nova categoria de insumo"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Nova Categoria</span>
-        </button>
+        </Button>
       </div>
 
       {/* Search and Filters Bar */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Buscar por descrição ou fornecedor..."
-            value={busca.value}
-            aria-label="Buscar produtos"
-            onChange={(e) => busca.onChange(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-lg border border-input bg-card text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-        </div>
+        <SearchInput
+          wrapperClassName="flex-1"
+          placeholder="Buscar por descrição ou fornecedor..."
+          value={busca.value}
+          aria-label="Buscar produtos"
+          onChange={(e) => busca.onChange(e.target.value)}
+        />
 
         {/* Chips de Status */}
         <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -579,15 +579,15 @@ export function ProdutosPage() {
           </p>
 
           <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-semibold text-foreground">
+            <label htmlFor="confirmar-exclusao-massa" className="text-xs font-semibold text-foreground">
               Para confirmar, digite <span className="font-mono text-destructive font-bold">EXCLUIR</span> abaixo:
             </label>
-            <input
+            <Input
+              id="confirmar-exclusao-massa"
               type="text"
               placeholder="Digite EXCLUIR"
               value={confirmacaoExcluirTexto}
               onChange={(e) => setConfirmacaoExcluirTexto(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-md border border-input bg-card text-sm focus:outline-none focus:ring-2 focus:ring-destructive/30"
               autoFocus
             />
           </div>
@@ -643,13 +643,13 @@ export function ProdutosPage() {
       >
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-1">
+            <label htmlFor="categoria-massa" className="text-xs font-semibold text-muted-foreground block mb-1">
               Nova Categoria *
             </label>
-            <select
+            <Select
+              id="categoria-massa"
               value={categoriaMassaSelecionada}
               onChange={(e) => setCategoriaMassaSelecionada(e.target.value)}
-              className="w-full h-9 px-3 rounded-md border border-input bg-card text-foreground text-sm focus:outline-none focus:ring-1 focus:ring-ring"
             >
               <option value="">Selecione uma categoria...</option>
               {data?.abas
@@ -659,7 +659,7 @@ export function ProdutosPage() {
                     {tab.label}
                   </option>
                 ))}
-            </select>
+            </Select>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">

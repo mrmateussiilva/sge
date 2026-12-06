@@ -218,4 +218,19 @@ describe('DataTable', () => {
     expect(todos.indeterminate).toBe(true)
     expect(todos.checked).toBe(false)
   })
+
+  it('loading mostra esqueleto com os cabeçalhos reais e marca aria-busy', () => {
+    render(<DataTable columns={columns} rows={[]} rowKey={(r) => r.id} ariaLabel="Itens" loading loadingRows={3} />)
+    const tabela = screen.getByRole('table', { name: 'Itens' })
+    expect(tabela).toHaveAttribute('aria-busy', 'true')
+    expect(within(tabela).getAllByRole('row')).toHaveLength(4)
+  })
+
+  it('empty substitui a tabela quando não há linhas', () => {
+    render(
+      <DataTable columns={columns} rows={[]} rowKey={(r) => r.id} ariaLabel="Itens" empty={<p>Nada por aqui</p>} />
+    )
+    expect(screen.getByText('Nada por aqui')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
 })

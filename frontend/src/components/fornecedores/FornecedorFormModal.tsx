@@ -7,6 +7,8 @@ import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { FornecedorItem } from '@/types'
+import { Textarea } from '@/components/ui/textarea'
+import { FormField } from '@/components/ui/field'
 
 interface FornecedorFormModalProps {
   isOpen: boolean
@@ -117,71 +119,66 @@ export function FornecedorFormModal({
         )}
 
         {/* Nome */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Razão Social / Nome Fantasia <span className="text-destructive">*</span>
-          </label>
-          <Input
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder="Ex: Têxtil Brasil Ltda, Tintas & Co..."
-            required
-            autoFocus
-          />
-        </div>
+        <FormField label="Razão Social / Nome Fantasia" required>
+          {(campo) => (
+            <Input {...campo}
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              placeholder="Ex: Têxtil Brasil Ltda, Tintas & Co..."
+              required
+              autoFocus
+            />
+          )}
+        </FormField>
 
         {/* CNPJ */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            CNPJ <span className="text-xs text-muted-foreground font-normal">(Opcional)</span>
-          </label>
-          <Input
-            value={cnpj}
-            onChange={(e) => setCnpj(e.target.value)}
-            placeholder="00.000.000/0000-00"
-          />
-        </div>
+        <FormField label={<>CNPJ <span className="text-xs text-muted-foreground font-normal">(Opcional)</span></>}>
+          {(campo) => (
+            <Input {...campo}
+              value={cnpj}
+              onChange={(e) => setCnpj(e.target.value)}
+              placeholder="00.000.000/0000-00"
+            />
+          )}
+        </FormField>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* E-mail */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">
-              E-mail de Contato
-            </label>
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="comercial@fornecedor.com"
-            />
-          </div>
+          <FormField label="E-mail de Contato">
+            {(campo) => (
+              <Input {...campo}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="comercial@fornecedor.com"
+              />
+            )}
+          </FormField>
 
           {/* Telefone */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">
-              Telefone / WhatsApp
-            </label>
-            <Input
-              value={telefone}
-              onChange={(e) => setTelefone(e.target.value)}
-              placeholder="(11) 99999-9999"
-            />
-          </div>
+          <FormField label="Telefone / WhatsApp">
+            {(campo) => (
+              <Input {...campo}
+                value={telefone}
+                onChange={(e) => setTelefone(e.target.value)}
+                placeholder="(11) 99999-9999"
+              />
+            )}
+          </FormField>
         </div>
 
         {/* Observações */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Observações Comerciais <span className="text-xs text-muted-foreground font-normal">(Condições, chave PIX, etc)</span>
-          </label>
-          <textarea
-            value={observacao}
-            onChange={(e) => setObservacao(e.target.value)}
-            placeholder="Ex: Prazo padrão de entrega: 5 dias úteis. Condição: 30 dias boleto."
-            rows={3}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-colors resize-none"
-          />
-        </div>
+        <FormField label={<>Observações Comerciais <span className="text-xs text-muted-foreground font-normal">(Condições, chave PIX, etc)</span></>}>
+          {(campo) => (
+            <Textarea {...campo}
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+              placeholder="Ex: Prazo padrão de entrega: 5 dias úteis. Condição: 30 dias boleto."
+              rows={3}
+              className="resize-none"
+            />
+          )}
+        </FormField>
 
         {/* Ações */}
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">

@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { TableSkeleton } from '@/components/common/QueryStates'
+import { Checkbox } from './checkbox'
 import { Table, TableContainer, TBody, Td, THead, Th, Tr, type SortDirection } from './table'
 
 export interface Column<T> {
@@ -50,6 +52,12 @@ interface DataTableProps<T> {
   selection?: Selection<T>
   stickyHeader?: boolean
   maxHeight?: string
+  /** Primeira carga: mostra esqueleto com as colunas reais (sem salto de layout ao chegar os dados). */
+  loading?: boolean
+  /** Quantidade de linhas do esqueleto (padrão 6). */
+  loadingRows?: number
+  /** Conteúdo exibido no lugar da tabela quando `rows` está vazio (ex.: `<EmptyState />`). */
+  empty?: React.ReactNode
 }
 
 const ALINHAMENTO = { left: undefined, right: 'text-right', center: 'text-center' } as const
@@ -79,6 +87,9 @@ export function DataTable<T>({
   selection,
   stickyHeader,
   maxHeight,
+  loading,
+  loadingRows = 6,
+  empty,
 }: DataTableProps<T>) {
   const chaves = rows.map(rowKey)
   const selecionadas = new Set(selection?.selectedKeys ?? [])
@@ -121,6 +132,46 @@ export function DataTable<T>({
   const detalhes = colunasMobile.filter((c) => (c.mobile ?? 'secondary') === 'secondary')
   const acoes = colunasMobile.filter((c) => c.mobile === 'actions')
 
+  if (loading) {
+    if (!desktop) {
+      return (
+        <div aria-busy="true">
+          <TableSkeleton rows={loadingRows} columns={3} />
+        </div>
+      )
+    }
+    return (
+      <TableContainer maxHeight={maxHeight}>
+        <Table aria-label={ariaLabel} aria-busy="true">
+          <THead>
+            <tr>
+              {selection && <Th className="w-10" />}
+              {columns.map((c) => (
+                <Th key={c.key} align={alinhamento(c)} className={c.className}>
+                  {c.header}
+                </Th>
+              ))}
+            </tr>
+          </THead>
+          <TBody>
+            {Array.from({ length: loadingRows }, (_, i) => (
+              <Tr key={i} className="animate-pulse hover:bg-transparent">
+                {selection && <Td className="w-10" />}
+                {columns.map((c) => (
+                  <Td key={c.key} numeric={c.numeric} className={ALINHAMENTO[alinhamento(c)]}>
+                    <div className={cn('h-3.5 rounded bg-muted', c.numeric ? 'ml-auto w-16' : 'w-3/4')} />
+                  </Td>
+                ))}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      </TableContainer>
+    )
+  }
+
+  if (rows.length === 0 && empty) return <>{empty}</>
+
   if (desktop) {
     return (
       <TableContainer maxHeight={maxHeight}>
@@ -129,15 +180,13 @@ export function DataTable<T>({
             <tr>
               {selection && (
                 <Th className="w-10">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label="Selecionar todos os itens da página"
                     checked={todasSelecionadas}
                     ref={(input) => {
                       if (input) input.indeterminate = algumaSelecionada && !todasSelecionadas
                     }}
                     onChange={alternarTodas}
-                    className="h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
                   />
                 </Th>
               )}
@@ -174,13 +223,11 @@ export function DataTable<T>({
                 >
                   {selection && (
                     <Td className="w-10">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={`Selecionar ${selection.getLabel(row)}`}
                         checked={selecionadas.has(chave)}
                         onChange={() => alternarLinha(chave)}
-                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
-                      />
+                          />
                     </Td>
                   )}
                   {columns.map((c) => (
@@ -211,21 +258,22 @@ export function DataTable<T>({
               key={chave}
               className={cn(
                 'p-4 space-y-2',
-                interativa && 'cursor-pointer',
+                interativa && 'cursor-pointer focus-visible:outline-none focus-visible:bg-muted/60',
                 selection && selecionadas.has(chave) && 'bg-primary/5',
                 rowClassName?.(row),
                 mobileRowClassName?.(row)
               )}
+              tabIndex={interativa ? 0 : undefined}
               onClick={interativa ? (e) => cliqueLinha(e, row) : undefined}
+              onKeyDown={interativa ? (e) => tecladoLinha(e, row) : undefined}
             >
               <div className="flex items-start gap-3">
                 {selection && (
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label={`Selecionar ${selection.getLabel(row)}`}
                     checked={selecionadas.has(chave)}
                     onChange={() => alternarLinha(chave)}
-                    className="mt-1 h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
+                    className="mt-1"
                   />
                 )}
                 <div className="min-w-0 flex-1 space-y-0.5 font-medium text-foreground">

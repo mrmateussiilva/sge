@@ -5,9 +5,12 @@ import { Loader2, Calculator, Info, Plus } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
 import { api, getErrorMessage } from '@/api/client'
 import type { ProdutoItem } from '@/types'
+import { FormField } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 
 interface OpcoesProduto {
   ok: boolean
@@ -165,6 +168,16 @@ export function ProdutoFormModal({
       return
     }
 
+    const positivo = (v: string) => Number(v.replace(',', '.')) > 0
+    if (metrosPorRolo && !positivo(metrosPorRolo)) {
+      toast.warning('Informe uma quantidade de metros por rolo maior que zero.')
+      return
+    }
+    if (litrosPorVidro && !positivo(litrosPorVidro)) {
+      toast.warning('Informe uma quantidade de litros por frasco maior que zero.')
+      return
+    }
+
     const payload: Record<string, any> = {
       descricao: descricao.trim(),
       tipo_produto: tipoProduto,
@@ -205,22 +218,21 @@ export function ProdutoFormModal({
           </h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="md:col-span-2">
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                Descrição do Insumo *
-              </label>
-              <Input
-                placeholder="Ex: Papel Sublimático 90g Bobina 1,60m"
-                value={descricao}
-                onChange={(e) => setDescricao(e.target.value)}
-                required
-                autoFocus
-              />
-            </div>
+            <FormField label="Descrição do Insumo" required className="md:col-span-2">
+              {(campo) => (
+                <Input {...campo}
+                  placeholder="Ex: Papel Sublimático 90g Bobina 1,60m"
+                  value={descricao}
+                  onChange={(e) => setDescricao(e.target.value)}
+                  required
+                  autoFocus
+                />
+              )}
+            </FormField>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-muted-foreground">
+                <label htmlFor="produto-categoria" className="text-xs font-semibold text-muted-foreground">
                   Categoria
                 </label>
                 <button
@@ -232,10 +244,10 @@ export function ProdutoFormModal({
                   Nova Categoria
                 </button>
               </div>
-              <select
+              <Select
+                id="produto-categoria"
                 value={categoriaId}
                 onChange={(e) => setCategoriaId(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
               >
                 <option value="">Sem categoria</option>
                 {opcoes?.categorias?.map((c) => (
@@ -243,65 +255,60 @@ export function ProdutoFormModal({
                     {c.nome}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                Fornecedor Vinculado
-              </label>
-              <select
-                value={fornecedorId}
-                onChange={(e) => setFornecedorId(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                <option value="">Sem fornecedor selecionado</option>
-                {opcoes?.fornecedores?.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.nome}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FormField label="Fornecedor Vinculado">
+              {(campo) => (
+                <Select {...campo}
+                  value={fornecedorId}
+                  onChange={(e) => setFornecedorId(e.target.value)}
+                >
+                  <option value="">Sem fornecedor selecionado</option>
+                  {opcoes?.fornecedores?.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </FormField>
 
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1" title="Define se o cálculo de estoque é baseado em rolos de metros, vidros de litros ou unidades simples.">
-                Comportamento no Estoque *
-              </label>
-              <select
-                value={tipoProduto}
-                onChange={(e) => handleTipoChange(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                required
-              >
-                {opcoes?.tipos_produto?.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[10px] text-muted-foreground mt-0.5">
-                Define cálculo de rolos, vidros ou unidades no estoque.
-              </p>
-            </div>
+            <FormField
+              label="Comportamento no Estoque"
+              required
+              hint="Define cálculo de rolos, vidros ou unidades no estoque."
+            >
+              {(campo) => (
+                <Select {...campo}
+                      value={tipoProduto}
+                      onChange={(e) => handleTipoChange(e.target.value)}
+                      required
+                    >
+                      {opcoes?.tipos_produto?.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </Select>
+              )}
+            </FormField>
 
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                Unidade Base de Estoque *
-              </label>
-              <select
-                value={unidadeMedida}
-                onChange={(e) => setUnidadeMedida(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                required
-              >
-                {opcoes?.unidades_medida?.map((u) => (
-                  <option key={u.value} value={u.value}>
-                    {u.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FormField label="Unidade Base de Estoque" required>
+              {(campo) => (
+                <Select {...campo}
+                  value={unidadeMedida}
+                  onChange={(e) => setUnidadeMedida(e.target.value)}
+                  required
+                >
+                  {opcoes?.unidades_medida?.map((u) => (
+                    <option key={u.value} value={u.value}>
+                      {u.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </FormField>
           </div>
         </div>
 
@@ -312,33 +319,25 @@ export function ProdutoFormModal({
           </h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                {isEditing ? 'Ajustar Saldo Atual' : 'Saldo Inicial'} ({unidadeMedida})
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                value={quantidadeBase}
-                onChange={(e) => setQuantidadeBase(e.target.value)}
-              />
-            </div>
+            <FormField label={<>{isEditing ? 'Ajustar Saldo Atual' : 'Saldo Inicial'} ({unidadeMedida})</>}>
+              {(campo) => (
+                <NumberInput {...campo}
+                  placeholder="0,00"
+                  value={quantidadeBase}
+                  onValueChange={setQuantidadeBase}
+                />
+              )}
+            </FormField>
 
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                Estoque Mínimo de Alerta ({unidadeMedida})
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="Ex: 50.00"
-                value={estoqueMinimo}
-                onChange={(e) => setEstoqueMinimo(e.target.value)}
-              />
-            </div>
+            <FormField label={<>Estoque Mínimo de Alerta ({unidadeMedida})</>}>
+              {(campo) => (
+                <NumberInput {...campo}
+                  placeholder="Ex: 50,00"
+                  value={estoqueMinimo}
+                  onValueChange={setEstoqueMinimo}
+                />
+              )}
+            </FormField>
           </div>
         </div>
 
@@ -349,19 +348,15 @@ export function ProdutoFormModal({
               <Info className="w-3.5 h-3.5 text-primary" />
               <span>Especificação Física: Rolos / Bobinas</span>
             </h4>
-            <div className="max-w-xs">
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                Metros por Rolo (Estimativa)
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="Ex: 100"
-                value={metrosPorRolo}
-                onChange={(e) => setMetrosPorRolo(e.target.value)}
-              />
-            </div>
+            <FormField label="Metros por Rolo (Estimativa)" className="max-w-xs">
+              {(campo) => (
+                <NumberInput {...campo}
+                  placeholder="Ex: 100"
+                  value={metrosPorRolo}
+                  onValueChange={setMetrosPorRolo}
+                />
+              )}
+            </FormField>
           </div>
         )}
 
@@ -372,53 +367,45 @@ export function ProdutoFormModal({
               <span>Especificação de Tinta</span>
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                  Tipo de Tinta
-                </label>
-                <select
-                  value={tipoTinta}
-                  onChange={(e) => setTipoTinta(e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  {opcoes?.tipos_tinta?.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <FormField label="Tipo de Tinta">
+                {(campo) => (
+                  <Select {...campo}
+                    value={tipoTinta}
+                    onChange={(e) => setTipoTinta(e.target.value)}
+                  >
+                    {opcoes?.tipos_tinta?.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </FormField>
 
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                  Cor da Tinta
-                </label>
-                <select
-                  value={corTinta}
-                  onChange={(e) => setCorTinta(e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  {opcoes?.cores_tinta?.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <FormField label="Cor da Tinta">
+                {(campo) => (
+                  <Select {...campo}
+                    value={corTinta}
+                    onChange={(e) => setCorTinta(e.target.value)}
+                  >
+                    {opcoes?.cores_tinta?.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </FormField>
 
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                  Litros por Frasco/Vidro
-                </label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Ex: 1.00"
-                  value={litrosPorVidro}
-                  onChange={(e) => setLitrosPorVidro(e.target.value)}
-                />
-              </div>
+              <FormField label="Litros por Frasco/Vidro">
+                {(campo) => (
+                  <NumberInput {...campo}
+                    placeholder="Ex: 1,00"
+                    value={litrosPorVidro}
+                    onValueChange={setLitrosPorVidro}
+                  />
+                )}
+              </FormField>
             </div>
           </div>
         )}
@@ -430,33 +417,25 @@ export function ProdutoFormModal({
           </h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                Preço de Custo (R$)
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="Ex: 15.50"
-                value={precoCusto}
-                onChange={(e) => setPrecoCusto(e.target.value)}
-              />
-            </div>
+            <FormField label="Preço de Custo (R$)">
+              {(campo) => (
+                <NumberInput {...campo}
+                  placeholder="Ex: 15,50"
+                  value={precoCusto}
+                  onValueChange={setPrecoCusto}
+                />
+              )}
+            </FormField>
 
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                Preço de Venda (R$)
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="Ex: 28.00"
-                value={precoVenda}
-                onChange={(e) => setPrecoVenda(e.target.value)}
-              />
-            </div>
+            <FormField label="Preço de Venda (R$)">
+              {(campo) => (
+                <NumberInput {...campo}
+                  placeholder="Ex: 28,00"
+                  value={precoVenda}
+                  onValueChange={setPrecoVenda}
+                />
+              )}
+            </FormField>
           </div>
 
           {/* Simulador de Markup em tempo real */}

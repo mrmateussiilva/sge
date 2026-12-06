@@ -120,11 +120,12 @@ export function OmieConfigModal({ isOpen, onClose }: OmieConfigModalProps) {
 
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
+                <label htmlFor="omie-app-key" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
                   Omie App Key
                 </label>
                 <div className="relative">
                   <Input
+                    id="omie-app-key"
                     type="text"
                     placeholder={configData?.configurado ? 'Manter chave atual ou digitar nova' : 'Ex: 3852833480496'}
                     value={appKey}
@@ -136,11 +137,12 @@ export function OmieConfigModal({ isOpen, onClose }: OmieConfigModalProps) {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
+                <label htmlFor="omie-app-secret" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
                   Omie App Secret
                 </label>
                 <div className="relative">
                   <Input
+                    id="omie-app-secret"
                     type="password"
                     placeholder={configData?.configurado ? '••••••••••••••••••••••••' : 'Chave secreta de 32 caracteres'}
                     value={appSecret}
@@ -169,9 +171,10 @@ export function OmieConfigModal({ isOpen, onClose }: OmieConfigModalProps) {
                     type="checkbox"
                     checked={autoSyncAtivo}
                     onChange={(e) => setAutoSyncAtivo(e.target.checked)}
+                    aria-label="Sincronização automática com a Omie"
                     className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-muted peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                  <div className="w-9 h-5 bg-muted peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"></div>
                 </label>
               </div>
             </div>

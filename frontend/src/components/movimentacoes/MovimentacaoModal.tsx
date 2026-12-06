@@ -5,10 +5,13 @@ import { ArrowDownRight, ArrowUpRight, AlertCircle, CheckCircle2, Loader2, ScanB
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
+import { FormField } from '@/components/ui/field'
+import { NumberInput } from '@/components/ui/number-input'
 
 const BarcodeScannerModal = lazy(() =>
   import('@/components/common/BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal }))
@@ -283,28 +286,26 @@ export function MovimentacaoModal({
         </div>
 
         {/* Motivo da Operação */}
-        <div>
-          <label className="text-xs font-semibold uppercase text-muted-foreground block mb-1.5">
-            Motivo Auditável
-          </label>
-          <select
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-            className="w-full h-10 px-3 py-1 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-            required
-          >
-            {(tipo === 'SAIDA' ? MOTIVOS_SAIDA : MOTIVOS_ENTRADA).map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <FormField label="Motivo Auditável">
+          {(campo) => (
+            <Select {...campo}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              required
+            >
+              {(tipo === 'SAIDA' ? MOTIVOS_SAIDA : MOTIVOS_ENTRADA).map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
 
         {/* Quantidade */}
         <div>
           <div className="flex justify-between items-center mb-1.5">
-            <label className="text-xs font-semibold uppercase text-muted-foreground">
+            <label htmlFor="mov-quantidade" className="text-xs font-semibold uppercase text-muted-foreground">
               Quantidade ({unidade || 'un'})
             </label>
             {produtoSelecionado && (
@@ -313,13 +314,11 @@ export function MovimentacaoModal({
               </span>
             )}
           </div>
-          <Input
-            type="number"
-            step="0.01"
-            min="0.01"
-            placeholder="Ex: 10.50"
+          <NumberInput
+            id="mov-quantidade"
+            placeholder="Ex: 10,50"
             value={quantidadeStr}
-            onChange={(e) => setQuantidadeStr(e.target.value)}
+            onValueChange={setQuantidadeStr}
             className="text-lg font-semibold"
             required
             autoFocus
@@ -360,17 +359,16 @@ export function MovimentacaoModal({
         )}
 
         {/* Observação Opcional */}
-        <div>
-          <label className="text-xs font-semibold uppercase text-muted-foreground block mb-1.5">
-            Observação (Opcional)
-          </label>
-          <Input
-            type="text"
-            placeholder="Ex: O.S. #1420 ou Reposição Nota Fiscal"
-            value={observacao}
-            onChange={(e) => setObservacao(e.target.value)}
-          />
-        </div>
+        <FormField label="Observação (Opcional)">
+          {(campo) => (
+            <Input {...campo}
+              type="text"
+              placeholder="Ex: O.S. #1420 ou Reposição Nota Fiscal"
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+            />
+          )}
+        </FormField>
 
         {/* Botões de Ação */}
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
