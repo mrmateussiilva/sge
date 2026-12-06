@@ -405,6 +405,7 @@ export function OmieImportarModal({
 
             <div className="shrink-0 w-full sm:w-auto min-w-[280px]">
               <Select
+                aria-label="Ordem de compra vinculada"
                 value={ordemCompraId || ''}
                 onChange={(e) => setOrdemCompraId(e.target.value ? Number(e.target.value) : null)}
                 className="text-xs"
@@ -472,6 +473,8 @@ export function OmieImportarModal({
 
               <div className="flex items-center gap-2 flex-wrap">
                 <Select
+                  aria-label="Categoria para os novos produtos"
+                  wrapperClassName="w-auto"
                   value={categoriaMassaId}
                   onChange={(e) => {
                     const catId = e.target.value
@@ -638,7 +641,7 @@ export function OmieImportarModal({
                             <div className="space-y-1.5">
                               {/* Busca rápida de produto */}
                               <div className="relative">
-                                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-muted-foreground pointer-events-none" />
+                                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                                 <Input
                                   placeholder="Filtrar por nome do produto..."
                                   value={item.produto_busca}
@@ -650,6 +653,7 @@ export function OmieImportarModal({
                               </div>
 
                               <Select
+                                aria-label="Produto do estoque vinculado"
                                 value={item.produto_id ?? ''}
                                 onChange={(e) =>
                                   atualizarItem(item.idx, {
@@ -771,6 +775,7 @@ export function OmieImportarModal({
                           )}
                         </div>
                         <NumberInput
+                          aria-label="Fator de conversão da embalagem"
                           value={item.fator_conversao}
                           onValueChange={(v) =>
                             atualizarItem(item.idx, { fator_conversao: v })

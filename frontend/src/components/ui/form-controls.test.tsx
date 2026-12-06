@@ -56,4 +56,9 @@ describe('controles', () => {
     expect(screen.getByLabelText('Marcar')).toHaveAttribute('type', 'checkbox')
     expect(screen.getByRole('searchbox', { name: 'Buscar' })).toBeInTheDocument()
   })
+
+  it('invalid prevalece sobre aria-invalid explícito', () => {
+    render(<Input aria-label="Campo" invalid aria-invalid={false} />)
+    expect(screen.getByLabelText('Campo')).toHaveAttribute('aria-invalid', 'true')
+  })
 })

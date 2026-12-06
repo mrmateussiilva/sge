@@ -18,9 +18,9 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     <div className={cn('relative w-full', wrapperClassName)}>
       <select
         ref={ref}
-        aria-invalid={invalid || props['aria-invalid'] ? true : undefined}
         className={cn(controleBase, controleSize({ size }), 'appearance-none pr-8 cursor-pointer', className)}
         {...props}
+        aria-invalid={invalid ? true : props['aria-invalid']}
       >
         {children}
       </select>

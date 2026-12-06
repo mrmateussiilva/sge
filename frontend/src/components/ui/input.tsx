@@ -25,7 +25,6 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <input
         type={type}
-        aria-invalid={invalid || props['aria-invalid'] ? true : undefined}
         className={cn(
           controleBase,
           controleSize({ size }),
@@ -34,6 +33,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         )}
         ref={ref}
         {...props}
+        aria-invalid={invalid ? true : props['aria-invalid']}
       />
     )
   }

@@ -486,24 +486,27 @@ export function NotasFiscaisPage() {
           )}
 
           {/* Campo de Busca Rápida */}
-          <div className="relative pt-1">
-            <Search className="w-4 h-4 absolute left-3 top-[22px] -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <Input
-              type="text"
-              placeholder="Buscar por Fornecedor, Razão Social, CNPJ, Número da NF-e, Chave de Acesso ou Produto..."
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              className="pl-9 pr-8"
-            />
-            {busca && (
-              <button
-                onClick={() => setBusca('')}
-                aria-label="Limpar busca"
-                className="absolute right-3 top-[22px] -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                ✕
-              </button>
-            )}
+          <div className="pt-1">
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <Input
+                type="text"
+                aria-label="Buscar notas fiscais"
+                placeholder="Buscar por Fornecedor, Razão Social, CNPJ, Número da NF-e, Chave de Acesso ou Produto..."
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                className="pl-9 pr-8"
+              />
+              {busca && (
+                <button
+                  onClick={() => setBusca('')}
+                  aria-label="Limpar busca"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
