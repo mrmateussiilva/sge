@@ -7,6 +7,8 @@ interface FormFieldProps {
   hint?: React.ReactNode
   error?: React.ReactNode
   className?: string
+  /** Classes extras do rótulo (ex.: tamanho/caixa-alta em grades compactas). */
+  labelClassName?: string
   /** Recebe o id e os aria-* a espalhar no controle (Input, Select, Textarea). */
   children: (control: {
     id: string
@@ -19,7 +21,7 @@ interface FormFieldProps {
  * Rótulo + controle + dica/erro, com `htmlFor`/`aria-describedby` ligados via useId.
  * Uso: <FormField label="Nome" required error={erro}>{(p) => <Input {...p} />}</FormField>
  */
-export function FormField({ label, required, hint, error, className, children }: FormFieldProps) {
+export function FormField({ label, required, hint, error, className, labelClassName, children }: FormFieldProps) {
   const id = React.useId()
   const hintId = `${id}-hint`
   const errorId = `${id}-error`
@@ -27,7 +29,7 @@ export function FormField({ label, required, hint, error, className, children }:
 
   return (
     <div className={cn('space-y-1', className)}>
-      <label htmlFor={id} className="block text-xs font-semibold text-muted-foreground">
+      <label htmlFor={id} className={cn('block text-xs font-semibold text-muted-foreground', labelClassName)}>
         {label}
         {required && (
           <span className="ml-0.5 text-destructive" aria-hidden="true">

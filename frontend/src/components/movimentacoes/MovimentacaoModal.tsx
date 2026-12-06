@@ -304,7 +304,7 @@ export function MovimentacaoModal({
         {/* Quantidade */}
         <div>
           <div className="flex justify-between items-center mb-1.5">
-            <label className="text-xs font-semibold uppercase text-muted-foreground">
+            <label htmlFor="mov-quantidade" className="text-xs font-semibold uppercase text-muted-foreground">
               Quantidade ({unidade || 'un'})
             </label>
             {produtoSelecionado && (
@@ -314,6 +314,7 @@ export function MovimentacaoModal({
             )}
           </div>
           <Input
+            id="mov-quantidade"
             type="number"
             step="0.01"
             min="0.01"

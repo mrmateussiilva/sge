@@ -29,6 +29,7 @@ import type {
   DeParaResponse,
   OrdensPendentesResponse,
 } from '@/types'
+import { FormField } from '@/components/ui/field'
 
 interface OmieImportarModalProps {
   nota: NotaOmie | null
@@ -680,85 +681,81 @@ export function OmieImportarModal({
                       ) : (
                         <>
                           {/* Formulário de Criação de Novo Produto */}
-                          <div className="md:col-span-3 space-y-1">
-                            <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                              Descrição no SGE <span className="text-destructive">*</span>
-                            </label>
-                            <Input
-                              value={item.novo_descricao}
-                              onChange={(e) =>
-                                atualizarItem(item.idx, { novo_descricao: e.target.value })
-                              }
-                              placeholder="Nome do produto"
-                              className="h-8 text-xs"
-                              required
-                            />
-                          </div>
+                          <FormField label="Descrição no SGE" required className="md:col-span-3 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                            {(campo) => (
+                              <Input {...campo}
+                                value={item.novo_descricao}
+                                onChange={(e) =>
+                                  atualizarItem(item.idx, { novo_descricao: e.target.value })
+                                }
+                                placeholder="Nome do produto"
+                                className="h-8 text-xs"
+                                required
+                              />
+                            )}
+                          </FormField>
 
-                          <div className="md:col-span-2 space-y-1">
-                            <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                              Categoria
-                            </label>
-                            <Select
-                              value={item.novo_categoria_id || ''}
-                              onChange={(e) =>
-                                atualizarItem(item.idx, { novo_categoria_id: e.target.value })
-                              }
-                              size="sm"
-                            >
-                              <option value="">Sem categoria</option>
-                              {opcoes?.categorias?.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.nome}
-                                </option>
-                              ))}
-                            </Select>
-                          </div>
+                          <FormField label="Categoria" className="md:col-span-2 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                            {(campo) => (
+                              <Select {...campo}
+                                value={item.novo_categoria_id || ''}
+                                onChange={(e) =>
+                                  atualizarItem(item.idx, { novo_categoria_id: e.target.value })
+                                }
+                                size="sm"
+                              >
+                                <option value="">Sem categoria</option>
+                                {opcoes?.categorias?.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.nome}
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          </FormField>
 
-                          <div className="md:col-span-1 space-y-1">
-                            <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                              Tipo
-                            </label>
-                            <Select
-                              value={item.novo_tipo_produto}
-                              onChange={(e) =>
-                                atualizarItem(item.idx, { novo_tipo_produto: e.target.value })
-                              }
-                              size="sm"
-                            >
-                              {(opcoes?.tipos_produto || [
-                                { value: 'TECIDO', label: 'Tecido' },
-                                { value: 'PAPEL', label: 'Papel' },
-                                { value: 'TINTA', label: 'Tinta' },
-                                { value: 'AVIAMENTO', label: 'Aviamento' },
-                                { value: 'OUTRO', label: 'Outro' },
-                              ]).map((t: { value: string; label: string }) => (
-                                <option key={t.value} value={t.value}>
-                                  {t.label}
-                                </option>
-                              ))}
-                            </Select>
-                          </div>
+                          <FormField label="Tipo" className="md:col-span-1 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                            {(campo) => (
+                              <Select {...campo}
+                                value={item.novo_tipo_produto}
+                                onChange={(e) =>
+                                  atualizarItem(item.idx, { novo_tipo_produto: e.target.value })
+                                }
+                                size="sm"
+                              >
+                                {(opcoes?.tipos_produto || [
+                                  { value: 'TECIDO', label: 'Tecido' },
+                                  { value: 'PAPEL', label: 'Papel' },
+                                  { value: 'TINTA', label: 'Tinta' },
+                                  { value: 'AVIAMENTO', label: 'Aviamento' },
+                                  { value: 'OUTRO', label: 'Outro' },
+                                ]).map((t: { value: string; label: string }) => (
+                                  <option key={t.value} value={t.value}>
+                                    {t.label}
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          </FormField>
                         </>
                       )}
 
                       {/* Quantidade faturada na NF-e */}
-                      <div className="md:col-span-2 space-y-1">
-                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                          Qtd NF-e <span className="text-destructive">*</span>
-                        </label>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          value={item.quantidade}
-                          onChange={(e) =>
-                            atualizarItem(item.idx, { quantidade: e.target.value })
-                          }
-                          className="h-8 text-xs font-semibold"
-                          required
-                        />
-                      </div>
+                      <FormField label="Qtd NF-e" required className="md:col-span-2 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                        {(campo) => (
+                          <Input {...campo}
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            value={item.quantidade}
+                            onChange={(e) =>
+                              atualizarItem(item.idx, { quantidade: e.target.value })
+                            }
+                            className="h-8 text-xs font-semibold"
+                            required
+                          />
+                        )}
+                      </FormField>
 
                       {/* Fator de Conversão de Embalagem (ex: 1 CX = 10 UN) */}
                       <div className="md:col-span-2 space-y-1">

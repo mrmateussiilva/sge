@@ -120,11 +120,12 @@ export function OmieConfigModal({ isOpen, onClose }: OmieConfigModalProps) {
 
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
+                <label htmlFor="omie-app-key" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
                   Omie App Key
                 </label>
                 <div className="relative">
                   <Input
+                    id="omie-app-key"
                     type="text"
                     placeholder={configData?.configurado ? 'Manter chave atual ou digitar nova' : 'Ex: 3852833480496'}
                     value={appKey}
@@ -136,11 +137,12 @@ export function OmieConfigModal({ isOpen, onClose }: OmieConfigModalProps) {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
+                <label htmlFor="omie-app-secret" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">
                   Omie App Secret
                 </label>
                 <div className="relative">
                   <Input
+                    id="omie-app-secret"
                     type="password"
                     placeholder={configData?.configurado ? '••••••••••••••••••••••••' : 'Chave secreta de 32 caracteres'}
                     value={appSecret}

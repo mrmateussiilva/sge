@@ -28,6 +28,7 @@ import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import { Checkbox } from '@/components/ui/checkbox'
 import { EmptyState } from '@/components/common/QueryStates'
+import { FormField } from '@/components/ui/field'
 
 export function NotificacoesPage() {
   const { user } = useAuth()
@@ -241,23 +242,24 @@ export function NotificacoesPage() {
                           </div>
                           
                           <div className="flex items-center gap-6">
-                            <div className="w-64">
-                              <label className="text-xs mb-1.5 block text-muted-foreground">Roteamento (Audience)</label>
-                              <Select value={ev.audience} onChange={(e) => ((val) => toggleEventoMutation.mutate({ event: ev.event, audience: val }))(e.target.value)}>
-                                
-                                  <option value="" disabled>Selecione...</option>
-                                
-                                
-                                  <option value="admin">Administradores (Padrão)</option>
-                                  <option value="purchasing">Compras (Padrão)</option>
-                                  {destinatarios.map((d: any) => (
-                                    <option key={d.audience_key} value={d.audience_key}>
-                                      {d.nome} ({d.audience_key})
-                                    </option>
-                                  ))}
-                                
-                              </Select>
-                            </div>
+                            <FormField label="Roteamento (Audience)" className="w-64" labelClassName="text-xs mb-1.5 block text-muted-foreground">
+                              {(campo) => (
+                                <Select {...campo} value={ev.audience} onChange={(e) => ((val) => toggleEventoMutation.mutate({ event: ev.event, audience: val }))(e.target.value)}>
+                                  
+                                    <option value="" disabled>Selecione...</option>
+                                  
+                                  
+                                    <option value="admin">Administradores (Padrão)</option>
+                                    <option value="purchasing">Compras (Padrão)</option>
+                                    {destinatarios.map((d: any) => (
+                                      <option key={d.audience_key} value={d.audience_key}>
+                                        {d.nome} ({d.audience_key})
+                                      </option>
+                                    ))}
+                                  
+                                </Select>
+                              )}
+                            </FormField>
                             <div className="flex flex-col items-center">
                               <label className="text-xs mb-1.5 block text-muted-foreground">Status</label>
                               <Checkbox aria-label={`Evento ${ev.event} habilitado`} checked={ev.enabled} onChange={(e) => ((checked) => toggleEventoMutation.mutate({ event: ev.event, enabled: checked }))(e.target.checked)} />
@@ -362,14 +364,16 @@ export function NotificacoesPage() {
             
           
           <form onSubmit={handleSalvarDestinatario} className="space-y-4 mt-2">
-            <div className="space-y-2">
-              <label>Nome do Grupo/Pessoa</label>
-              <Input name="nome" defaultValue={destinatarioEditando?.nome} placeholder="Ex: Compras" required />
-            </div>
-            <div className="space-y-2">
-              <label>Telefone WhatsApp</label>
-              <Input name="telefone" defaultValue={destinatarioEditando?.telefone} placeholder="Ex: +5511999999999" required />
-            </div>
+            <FormField label="Nome do Grupo/Pessoa" className="space-y-2">
+              {(campo) => (
+                <Input {...campo} name="nome" defaultValue={destinatarioEditando?.nome} placeholder="Ex: Compras" required />
+              )}
+            </FormField>
+            <FormField label="Telefone WhatsApp" className="space-y-2">
+              {(campo) => (
+                <Input {...campo} name="telefone" defaultValue={destinatarioEditando?.telefone} placeholder="Ex: +5511999999999" required />
+              )}
+            </FormField>
             <div className="space-y-2">
               <label>Chave de Roteamento (Audience Key)</label>
               <Input 
@@ -395,14 +399,15 @@ export function NotificacoesPage() {
             
             
           
-          <div className="space-y-3 py-4">
-            <label>Digite EXCLUIR para confirmar</label>
-            <Input 
-              value={confirmacaoExclusao} 
-              onChange={(e) => setConfirmacaoExclusao(e.target.value)}
-              placeholder="EXCLUIR"
-            />
-          </div>
+          <FormField label="Digite EXCLUIR para confirmar" className="space-y-3 py-4">
+            {(campo) => (
+              <Input {...campo} 
+                value={confirmacaoExclusao} 
+                onChange={(e) => setConfirmacaoExclusao(e.target.value)}
+                placeholder="EXCLUIR"
+              />
+            )}
+          </FormField>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setModalDeleteOpen(false)}>Cancelar</Button>
             <Button 
