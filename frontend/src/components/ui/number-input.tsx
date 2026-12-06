@@ -9,11 +9,18 @@ export interface NumberInputProps
   onValueChange: (valor: string) => void
 }
 
-/** Mantém só dígitos e um separador decimal; aceita vírgula ou ponto e devolve com ponto. */
+/**
+ * Mantém só dígitos e um separador decimal e devolve com ponto.
+ * - Com vírgula (pt-BR), a vírgula é o decimal e os pontos são milhar: "1.234,56" -> "1234.56".
+ * - Só com ponto, o primeiro ponto é o decimal: "12.5" -> "12.5".
+ * - Separador sozinho ou no início ganha zero: "," -> "0.", ",5" -> "0.5".
+ */
 export function normalizarDecimal(entrada: string): string {
-  const limpo = entrada.replace(/[^\d.,]/g, '').replace(/,/g, '.')
+  let limpo = entrada.replace(/[^\d.,]/g, '')
+  if (limpo.includes(',')) limpo = limpo.replace(/\./g, '').replace(',', '.').replace(/,/g, '')
   const [inteiro, ...resto] = limpo.split('.')
-  return resto.length ? `${inteiro}.${resto.join('')}` : inteiro
+  if (!resto.length) return inteiro
+  return `${inteiro || '0'}.${resto.join('')}`
 }
 
 /**
