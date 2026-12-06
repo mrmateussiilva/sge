@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
   ArrowLeftRight,
+  History,
   Edit,
   Boxes,
   Truck,
@@ -20,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { MovimentacaoModal } from '@/components/movimentacoes/MovimentacaoModal'
 import { ProdutoFormModal } from '@/components/produtos/ProdutoFormModal'
+import { EmptyState } from '@/components/common/QueryStates'
 
 export function ProdutoDetalhePage() {
   const { id } = useParams<{ id: string }>()
@@ -329,9 +331,7 @@ export function ProdutoDetalhePage() {
         <CardContent className="p-0">
           {activeTab === 'movimentacoes' ? (
             movimentacoes.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                Nenhuma movimentação registrada para este produto.
-              </div>
+              <EmptyState icon={ArrowLeftRight} title="Nenhuma movimentação registrada para este produto" />
             ) : (
               <TableContainer>
                 <Table aria-label="Movimentações recentes do produto">
@@ -374,9 +374,7 @@ export function ProdutoDetalhePage() {
             )
           ) : (
             historicoPrecos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                Nenhum histórico de alteração de preço registrado.
-              </div>
+              <EmptyState icon={History} title="Nenhum histórico de alteração de preço registrado" />
             ) : (
               <TableContainer>
                 <Table aria-label="Histórico de preços do produto">

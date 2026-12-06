@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { TableSkeleton } from '@/components/common/QueryStates'
 import { Checkbox } from './checkbox'
 import { Table, TableContainer, TBody, Td, THead, Th, Tr, type SortDirection } from './table'
 
@@ -51,6 +52,12 @@ interface DataTableProps<T> {
   selection?: Selection<T>
   stickyHeader?: boolean
   maxHeight?: string
+  /** Primeira carga: mostra esqueleto com as colunas reais (sem salto de layout ao chegar os dados). */
+  loading?: boolean
+  /** Quantidade de linhas do esqueleto (padrão 6). */
+  loadingRows?: number
+  /** Conteúdo exibido no lugar da tabela quando `rows` está vazio (ex.: `<EmptyState />`). */
+  empty?: React.ReactNode
 }
 
 const ALINHAMENTO = { left: undefined, right: 'text-right', center: 'text-center' } as const
@@ -80,6 +87,9 @@ export function DataTable<T>({
   selection,
   stickyHeader,
   maxHeight,
+  loading,
+  loadingRows = 6,
+  empty,
 }: DataTableProps<T>) {
   const chaves = rows.map(rowKey)
   const selecionadas = new Set(selection?.selectedKeys ?? [])
@@ -121,6 +131,40 @@ export function DataTable<T>({
   const titulo = colunasMobile.filter((c) => c.mobile === 'primary')
   const detalhes = colunasMobile.filter((c) => (c.mobile ?? 'secondary') === 'secondary')
   const acoes = colunasMobile.filter((c) => c.mobile === 'actions')
+
+  if (loading) {
+    if (!desktop) return <TableSkeleton rows={loadingRows} columns={3} />
+    return (
+      <TableContainer maxHeight={maxHeight}>
+        <Table aria-label={ariaLabel} aria-busy="true">
+          <THead>
+            <tr>
+              {selection && <Th className="w-10" />}
+              {columns.map((c) => (
+                <Th key={c.key} align={alinhamento(c)} className={c.className}>
+                  {c.header}
+                </Th>
+              ))}
+            </tr>
+          </THead>
+          <TBody>
+            {Array.from({ length: loadingRows }, (_, i) => (
+              <Tr key={i} className="animate-pulse hover:bg-transparent">
+                {selection && <Td className="w-10" />}
+                {columns.map((c) => (
+                  <Td key={c.key} numeric={c.numeric} className={ALINHAMENTO[alinhamento(c)]}>
+                    <div className={cn('h-3.5 rounded bg-muted', c.numeric ? 'ml-auto w-16' : 'w-3/4')} />
+                  </Td>
+                ))}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      </TableContainer>
+    )
+  }
+
+  if (rows.length === 0 && empty) return <>{empty}</>
 
   if (desktop) {
     return (

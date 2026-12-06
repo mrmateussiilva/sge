@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import { Checkbox } from '@/components/ui/checkbox'
+import { EmptyState } from '@/components/common/QueryStates'
 
 export function NotificacoesPage() {
   const { user } = useAuth()
@@ -217,10 +218,7 @@ export function NotificacoesPage() {
                     </Card>
                   ))}
                   {destinatarios.length === 0 && !configLoading && (
-                    <div className="col-span-full py-12 text-center border-2 border-dashed rounded-xl text-muted-foreground">
-                      <Users className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                      <p>Nenhum destinatário cadastrado.</p>
-                    </div>
+                    <div className="col-span-full border-2 border-dashed rounded-xl"><EmptyState icon={Users} title="Nenhum destinatário cadastrado" /></div>
                   )}
                 </div>
               </div>)}
@@ -344,10 +342,7 @@ export function NotificacoesPage() {
                     </div>
                   ))}
                   {logs.length === 0 && !logsLoading && (
-                    <div className="py-12 text-center text-muted-foreground">
-                      <History className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                      <p>Nenhum log de notificação encontrado.</p>
-                    </div>
+                    <EmptyState icon={History} title="Nenhum log de notificação encontrado" />
                   )}
                 </div>
               </div>

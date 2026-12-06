@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDeleteModal } from '@/components/ui/confirm-delete-modal'
+import { TableSkeleton } from '@/components/common/QueryStates'
 
 const dinheiro = (valor: string) => <span className="valor-sensivel">{valor}</span>
 
@@ -115,9 +116,7 @@ export function FechamentoDetalhePage() {
 
   if (isLoading) {
     return (
-      <div className="p-12 text-center text-sm text-muted-foreground animate-pulse">
-        Carregando dados do fechamento histórico...
-      </div>
+      <TableSkeleton rows={8} columns={5} />
     )
   }
 

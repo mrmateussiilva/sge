@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DataTable, type Column } from '@/components/ui/data-table'
-import { TableSkeleton } from '@/components/common/QueryStates'
+import { EmptyState, TableSkeleton } from '@/components/common/QueryStates'
 import { useClientSort } from '@/hooks/useClientSort'
 import { FechamentoNovoModal } from '@/components/fechamentos/FechamentoNovoModal'
 
@@ -150,21 +150,17 @@ export function FechamentosPage() {
           ) : isLoading ? (
             <TableSkeleton rows={5} columns={6} />
           ) : itens.length === 0 ? (
-            <div className="p-12 text-center space-y-3">
-              <Lock className="w-10 h-10 text-muted-foreground/60 mx-auto" />
-              <p className="font-semibold text-sm text-foreground">Nenhum fechamento registrado</p>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Efetue o fechamento mensal para congelar o valuation e gerar o relatório oficial de inventário.
-              </p>
-              <Button
-                size="sm"
-                onClick={() => setModalNovoAberto(true)}
-                className="gap-1.5 mt-2"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Iniciar Primeiro Fechamento</span>
-              </Button>
-            </div>
+            <EmptyState
+              icon={Lock}
+              title="Nenhum fechamento registrado"
+              description="Efetue o fechamento mensal para congelar o valuation e gerar o relatório oficial de inventário."
+              action={
+                <Button size="sm" onClick={() => setModalNovoAberto(true)} className="gap-1.5">
+                  <Plus className="w-4 h-4" />
+                  <span>Iniciar Primeiro Fechamento</span>
+                </Button>
+              }
+            />
           ) : (
             <DataTable
               ariaLabel="Fechamentos mensais"
