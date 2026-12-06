@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import { useDebounce } from '@/hooks/useDebounce'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import type { ProdutoItem, ProdutosResponse } from '@/types'
 
 interface ProdutoSelectProps {
@@ -41,11 +42,11 @@ export function ProdutoSelect({ value, onChange, enabled }: ProdutoSelectProps) 
         className="text-xs"
       />
       <label htmlFor={`${id}-produto`} className="sr-only">Selecionar insumo</label>
-      <select
+      <Select
         id={`${id}-produto`}
         value={value?.id ?? ''}
         onChange={(event) => onChange(opcoes.find((produto) => produto.id === Number(event.target.value)) ?? null)}
-        className="w-full h-9 px-2 rounded-md border border-input bg-background text-xs"
+        className="text-xs"
         disabled={atualizando || isError}
         required
       >
@@ -55,7 +56,7 @@ export function ProdutoSelect({ value, onChange, enabled }: ProdutoSelectProps) 
             {produto.descricao} (Saldo: {produto.quantidade_formatada})
           </option>
         ))}
-      </select>
+      </Select>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" role="status">
         {isError ? (
           <><span>Não foi possível carregar os insumos.</span><Button type="button" size="sm" variant="outline" onClick={() => refetch()}>Tentar novamente</Button></>

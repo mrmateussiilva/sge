@@ -5,6 +5,7 @@ import { Plus, Trash2, Loader2, Calculator } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
@@ -217,10 +218,9 @@ export function OrdemFormModal({
             <label className="text-xs font-semibold text-muted-foreground block mb-1">
               Fornecedor
             </label>
-            <select
+            <Select
               value={fornecedorId}
               onChange={(e) => setFornecedorId(e.target.value)}
-              className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
             >
               <option value="">Selecione um fornecedor...</option>
               {fornecedoresData?.itens?.map((f) => (
@@ -228,7 +228,7 @@ export function OrdemFormModal({
                   {f.nome}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div>

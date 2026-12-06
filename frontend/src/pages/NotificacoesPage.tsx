@@ -22,9 +22,11 @@ import type { NotificacaoLog, NotificacaoLogsResponse, Paginacao } from '@/types
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
+import { Checkbox } from '@/components/ui/checkbox'
 
 export function NotificacoesPage() {
   const { user } = useAuth()
@@ -188,7 +190,7 @@ export function NotificacoesPage() {
                           <CardTitle className="text-base">{dest.nome}</CardTitle>
                           <CardDescription className="font-mono mt-1 text-xs">{dest.telefone}</CardDescription>
                         </div>
-                        <input type="checkbox" className="w-4 h-4 cursor-pointer" checked={dest.ativo} onChange={(e) => ((checked) => salvarDestinatarioMutation.mutate({ ativo: checked }))(e.target.checked)} onClick={() => setDestinatarioEditando(dest)} />
+                        <Checkbox aria-label="Destinatário ativo" checked={dest.ativo} onChange={(e) => ((checked) => salvarDestinatarioMutation.mutate({ ativo: checked }))(e.target.checked)} onClick={() => setDestinatarioEditando(dest)} />
                       </CardHeader>
                       <CardContent>
                         <div className="flex items-center justify-between mt-2">
@@ -243,7 +245,7 @@ export function NotificacoesPage() {
                           <div className="flex items-center gap-6">
                             <div className="w-64">
                               <label className="text-xs mb-1.5 block text-muted-foreground">Roteamento (Audience)</label>
-                              <select value={ev.audience} onChange={(e) => ((val) => toggleEventoMutation.mutate({ event: ev.event, audience: val }))(e.target.value)} className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                              <Select value={ev.audience} onChange={(e) => ((val) => toggleEventoMutation.mutate({ event: ev.event, audience: val }))(e.target.value)}>
                                 
                                   <option value="" disabled>Selecione...</option>
                                 
@@ -256,11 +258,11 @@ export function NotificacoesPage() {
                                     </option>
                                   ))}
                                 
-                              </select>
+                              </Select>
                             </div>
                             <div className="flex flex-col items-center">
                               <label className="text-xs mb-1.5 block text-muted-foreground">Status</label>
-                              <input type="checkbox" className="w-4 h-4 cursor-pointer" checked={ev.enabled} onChange={(e) => ((checked) => toggleEventoMutation.mutate({ event: ev.event, enabled: checked }))(e.target.checked)} />
+                              <Checkbox aria-label={`Evento ${ev.event} habilitado`} checked={ev.enabled} onChange={(e) => ((checked) => toggleEventoMutation.mutate({ event: ev.event, enabled: checked }))(e.target.checked)} />
                             </div>
                           </div>
                         </div>
@@ -277,7 +279,7 @@ export function NotificacoesPage() {
               <CardHeader className="py-4 border-b">
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex gap-2 flex-1">
-                    <select value={logFiltroEvento} onChange={(e) => update({ evento: e.target.value })} aria-label="Filtrar por evento" className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                    <Select value={logFiltroEvento} onChange={(e) => update({ evento: e.target.value })} aria-label="Filtrar por evento">
                       
                         <option value="" disabled>Todos os eventos</option>
                       
@@ -287,8 +289,8 @@ export function NotificacoesPage() {
                         <option value="stock.zero">Estoque Zerado</option>
                         <option value="teste_sistema">Teste de Sistema</option>
                       
-                    </select>
-                    <select value={logFiltroStatus} onChange={(e) => update({ status: e.target.value })} aria-label="Filtrar por status" className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                    </Select>
+                    <Select value={logFiltroStatus} onChange={(e) => update({ status: e.target.value })} aria-label="Filtrar por status">
                       
                         <option value="" disabled>Qualquer status</option>
                       
@@ -297,7 +299,7 @@ export function NotificacoesPage() {
                         <option value="sucesso">Sucesso</option>
                         <option value="erro">Erro</option>
                       
-                    </select>
+                    </Select>
                   </div>
                 </div>
               </CardHeader>

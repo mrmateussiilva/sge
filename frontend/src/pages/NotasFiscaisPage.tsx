@@ -487,18 +487,19 @@ export function NotasFiscaisPage() {
 
           {/* Campo de Busca Rápida */}
           <div className="relative pt-1">
-            <Search className="w-4 h-4 absolute left-3 top-3.5 text-muted-foreground pointer-events-none" />
+            <Search className="w-4 h-4 absolute left-3 top-[22px] -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <Input
               type="text"
               placeholder="Buscar por Fornecedor, Razão Social, CNPJ, Número da NF-e, Chave de Acesso ou Produto..."
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              className="pl-9 pr-8 text-sm h-10"
+              className="pl-9 pr-8"
             />
             {busca && (
               <button
                 onClick={() => setBusca('')}
-                className="absolute right-3 top-3 text-xs text-muted-foreground hover:text-foreground"
+                aria-label="Limpar busca"
+                className="absolute right-3 top-[22px] -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
               >
                 ✕
               </button>

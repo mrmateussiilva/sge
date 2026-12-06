@@ -5,6 +5,7 @@ import { ArrowDownRight, ArrowUpRight, AlertCircle, CheckCircle2, Loader2, ScanB
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
@@ -287,10 +288,9 @@ export function MovimentacaoModal({
           <label className="text-xs font-semibold uppercase text-muted-foreground block mb-1.5">
             Motivo Auditável
           </label>
-          <select
+          <Select
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
-            className="w-full h-10 px-3 py-1 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
             required
           >
             {(tipo === 'SAIDA' ? MOTIVOS_SAIDA : MOTIVOS_ENTRADA).map((m) => (
@@ -298,7 +298,7 @@ export function MovimentacaoModal({
                 {m.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* Quantidade */}

@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { FornecedorItem } from '@/types'
+import { Textarea } from '@/components/ui/textarea'
 
 interface FornecedorFormModalProps {
   isOpen: boolean
@@ -174,12 +175,12 @@ export function FornecedorFormModal({
           <label className="text-xs font-semibold text-foreground">
             Observações Comerciais <span className="text-xs text-muted-foreground font-normal">(Condições, chave PIX, etc)</span>
           </label>
-          <textarea
+          <Textarea
             value={observacao}
             onChange={(e) => setObservacao(e.target.value)}
             placeholder="Ex: Prazo padrão de entrega: 5 dias úteis. Condição: 30 dias boleto."
             rows={3}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-colors resize-none"
+            className="resize-none"
           />
         </div>
 

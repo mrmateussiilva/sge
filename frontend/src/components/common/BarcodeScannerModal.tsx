@@ -3,6 +3,7 @@ import { getErrorMessage } from '@/api/client'
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { Camera, RefreshCw, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 
 interface BarcodeScannerModalProps {
   isOpen: boolean
@@ -167,17 +168,17 @@ export function BarcodeScannerModal({
               <label className="text-xs text-muted-foreground block mb-1">
                 Selecionar Câmera
               </label>
-              <select
+              <Select
                 value={selectedCamera}
                 onChange={(e) => setSelectedCamera(e.target.value)}
-                className="w-full text-xs h-8 px-2 rounded-md border border-input bg-background"
+                size="sm"
               >
                 {cameras.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label || `Câmera ${c.id}`}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
 

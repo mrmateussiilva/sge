@@ -18,7 +18,9 @@ import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import type {
   NotaOmie,
   ImportarNotaPayload,
@@ -400,10 +402,10 @@ export function OmieImportarModal({
             </div>
 
             <div className="shrink-0 w-full sm:w-auto min-w-[280px]">
-              <select
+              <Select
                 value={ordemCompraId || ''}
                 onChange={(e) => setOrdemCompraId(e.target.value ? Number(e.target.value) : null)}
-                className="w-full text-xs h-9 rounded-lg border border-input bg-background px-3 text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/20 cursor-pointer"
+                className="text-xs"
               >
                 <option value="">Nenhuma ordem (entrada avulsa)</option>
                 {ordensData.ordens.map((ord) => (
@@ -411,7 +413,7 @@ export function OmieImportarModal({
                     Ordem #{ord.id} ({ord.status_display}) — {formatarMoeda(ord.valor_total)} ({ord.total_itens} item(ns))
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         )}
@@ -467,7 +469,7 @@ export function OmieImportarModal({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
-                <select
+                <Select
                   value={categoriaMassaId}
                   onChange={(e) => {
                     const catId = e.target.value
@@ -480,7 +482,7 @@ export function OmieImportarModal({
                       )
                     }
                   }}
-                  className="h-8 px-2 text-xs rounded-md border border-input bg-card text-foreground"
+                  size="sm"
                 >
                   <option value="">Aplicar Categoria aos Novos...</option>
                   {opcoes?.categorias?.map((c) => (
@@ -488,7 +490,7 @@ export function OmieImportarModal({
                       {c.nome}
                     </option>
                   ))}
-                </select>
+                </Select>
 
                 {itensState.some((it) => !it.produto_id && it.acao !== 'criar') && (
                   <Button
@@ -545,13 +547,12 @@ export function OmieImportarModal({
                   {/* Linha Superior: Checkbox, Dados da NF e Ação */}
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={item.selecionado}
                         onChange={(e) =>
                           atualizarItem(item.idx, { selecionado: e.target.checked })
                         }
-                        className="mt-1 h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
+                        className="mt-1"
                         id={`check-item-${item.idx}`}
                       />
                       <div className="space-y-1">
@@ -646,7 +647,7 @@ export function OmieImportarModal({
                                 />
                               </div>
 
-                              <select
+                              <Select
                                 value={item.produto_id ?? ''}
                                 onChange={(e) =>
                                   atualizarItem(item.idx, {
@@ -654,7 +655,7 @@ export function OmieImportarModal({
                                     sugestao_automatica: false,
                                   })
                                 }
-                                className="w-full h-8 px-2 text-xs rounded-md border border-input bg-background"
+                                size="sm"
                                 required
                               >
                                 <option value="">— Selecione o produto no estoque —</option>
@@ -663,7 +664,7 @@ export function OmieImportarModal({
                                     {p.descricao} (Saldo: {p.quantidade_formatada})
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
 
                               {produtoSelecionado && (
                                 <p className="text-[11px] text-muted-foreground">
@@ -698,12 +699,12 @@ export function OmieImportarModal({
                             <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                               Categoria
                             </label>
-                            <select
+                            <Select
                               value={item.novo_categoria_id || ''}
                               onChange={(e) =>
                                 atualizarItem(item.idx, { novo_categoria_id: e.target.value })
                               }
-                              className="w-full h-8 px-2 text-xs rounded-md border border-input bg-background"
+                              size="sm"
                             >
                               <option value="">Sem categoria</option>
                               {opcoes?.categorias?.map((c) => (
@@ -711,19 +712,19 @@ export function OmieImportarModal({
                                   {c.nome}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                           </div>
 
                           <div className="md:col-span-1 space-y-1">
                             <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                               Tipo
                             </label>
-                            <select
+                            <Select
                               value={item.novo_tipo_produto}
                               onChange={(e) =>
                                 atualizarItem(item.idx, { novo_tipo_produto: e.target.value })
                               }
-                              className="w-full h-8 px-1 text-xs rounded-md border border-input bg-background"
+                              size="sm"
                             >
                               {(opcoes?.tipos_produto || [
                                 { value: 'TECIDO', label: 'Tecido' },
@@ -736,7 +737,7 @@ export function OmieImportarModal({
                                   {t.label}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                           </div>
                         </>
                       )}
@@ -791,13 +792,11 @@ export function OmieImportarModal({
                       {/* Checkbox Atualizar Custo */}
                       <div className="md:col-span-2 flex flex-col justify-end h-8">
                         <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={item.atualizar_custo}
                             onChange={(e) =>
                               atualizarItem(item.idx, { atualizar_custo: e.target.checked })
                             }
-                            className="rounded border-input text-primary focus:ring-primary cursor-pointer"
                           />
                           <span className="truncate">Atualizar custo</span>
                         </label>

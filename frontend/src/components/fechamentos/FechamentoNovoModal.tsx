@@ -7,6 +7,7 @@ import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 
 interface FechamentoNovoModalProps {
   isOpen: boolean
@@ -202,12 +203,12 @@ export function FechamentoNovoModal({
           <label className="text-xs font-semibold text-foreground">
             Anotações / Observações do Período <span className="text-xs text-muted-foreground font-normal">(Opcional)</span>
           </label>
-          <textarea
+          <Textarea
             value={observacao}
             onChange={(e) => setObservacao(e.target.value)}
             placeholder="Ex: Fechamento mensal de competência fiscal. Inventário físico validado pela equipe do galpão."
             rows={2}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 transition-colors resize-none"
+            className="resize-none"
           />
         </div>
 

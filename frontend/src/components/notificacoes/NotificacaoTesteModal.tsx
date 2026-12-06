@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { api } from '@/api/client'
+import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
 
 interface NotificacaoTesteModalProps {
   isOpen: boolean
@@ -52,10 +54,10 @@ export function NotificacaoTesteModal({ isOpen, onClose }: NotificacaoTesteModal
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium">Audiência (Destino)</label>
-          <input
+          <label htmlFor="teste-audiencia" className="text-sm font-medium">Audiência (Destino)</label>
+          <Input
+            id="teste-audiencia"
             type="text"
-            className="w-full flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             value={audience}
             onChange={(e) => setAudience(e.target.value)}
             placeholder="Ex: admin"
@@ -65,9 +67,9 @@ export function NotificacaoTesteModal({ isOpen, onClose }: NotificacaoTesteModal
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium">Mensagem</label>
-          <textarea
-            className="w-full flex min-h-[80px] rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          <label htmlFor="teste-mensagem" className="text-sm font-medium">Mensagem</label>
+          <Textarea
+            id="teste-mensagem"
             value={mensagem}
             onChange={(e) => setMensagem(e.target.value)}
             placeholder="Digite a mensagem de teste..."

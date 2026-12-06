@@ -5,6 +5,7 @@ import { Loader2, Calculator, Info, Plus } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { CategoriaFormModal } from '@/components/categorias/CategoriaFormModal'
 import { api, getErrorMessage } from '@/api/client'
 import type { ProdutoItem } from '@/types'
@@ -232,10 +233,9 @@ export function ProdutoFormModal({
                   Nova Categoria
                 </button>
               </div>
-              <select
+              <Select
                 value={categoriaId}
                 onChange={(e) => setCategoriaId(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
               >
                 <option value="">Sem categoria</option>
                 {opcoes?.categorias?.map((c) => (
@@ -243,17 +243,16 @@ export function ProdutoFormModal({
                     {c.nome}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="text-xs font-semibold text-muted-foreground block mb-1">
                 Fornecedor Vinculado
               </label>
-              <select
+              <Select
                 value={fornecedorId}
                 onChange={(e) => setFornecedorId(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
               >
                 <option value="">Sem fornecedor selecionado</option>
                 {opcoes?.fornecedores?.map((f) => (
@@ -261,17 +260,16 @@ export function ProdutoFormModal({
                     {f.nome}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="text-xs font-semibold text-muted-foreground block mb-1" title="Define se o cálculo de estoque é baseado em rolos de metros, vidros de litros ou unidades simples.">
                 Comportamento no Estoque *
               </label>
-              <select
+              <Select
                 value={tipoProduto}
                 onChange={(e) => handleTipoChange(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 required
               >
                 {opcoes?.tipos_produto?.map((t) => (
@@ -279,7 +277,7 @@ export function ProdutoFormModal({
                     {t.label}
                   </option>
                 ))}
-              </select>
+              </Select>
               <p className="text-[10px] text-muted-foreground mt-0.5">
                 Define cálculo de rolos, vidros ou unidades no estoque.
               </p>
@@ -289,10 +287,9 @@ export function ProdutoFormModal({
               <label className="text-xs font-semibold text-muted-foreground block mb-1">
                 Unidade Base de Estoque *
               </label>
-              <select
+              <Select
                 value={unidadeMedida}
                 onChange={(e) => setUnidadeMedida(e.target.value)}
-                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 required
               >
                 {opcoes?.unidades_medida?.map((u) => (
@@ -300,7 +297,7 @@ export function ProdutoFormModal({
                     {u.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         </div>
@@ -376,34 +373,32 @@ export function ProdutoFormModal({
                 <label className="text-xs font-semibold text-muted-foreground block mb-1">
                   Tipo de Tinta
                 </label>
-                <select
+                <Select
                   value={tipoTinta}
                   onChange={(e) => setTipoTinta(e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 >
                   {opcoes?.tipos_tinta?.map((t) => (
                     <option key={t.value} value={t.value}>
                       {t.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div>
                 <label className="text-xs font-semibold text-muted-foreground block mb-1">
                   Cor da Tinta
                 </label>
-                <select
+                <Select
                   value={corTinta}
                   onChange={(e) => setCorTinta(e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                 >
                   {opcoes?.cores_tinta?.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div>

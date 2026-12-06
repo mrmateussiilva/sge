@@ -5,10 +5,11 @@ import { Link } from 'react-router-dom'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { useSearchInput } from '@/hooks/useSearchInput'
 import { useTableState } from '@/hooks/useTableState'
-import { FileSpreadsheet, Plus, Search, Eye } from 'lucide-react'
+import { FileSpreadsheet, Plus, Eye } from 'lucide-react'
 import { api } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { SearchInput } from '@/components/ui/search-input'
 import { Badge } from '@/components/ui/badge'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { Pagination } from '@/components/ui/pagination'
@@ -154,17 +155,13 @@ export function OrdensPage() {
 
       {/* Barra de Filtros e Busca */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Buscar por fornecedor ou observação..."
-            value={busca.value}
-            aria-label="Buscar ordens de compra"
-            onChange={(e) => busca.onChange(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-lg border border-input bg-card text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-        </div>
+        <SearchInput
+          wrapperClassName="flex-1"
+          placeholder="Buscar por fornecedor ou observação..."
+          value={busca.value}
+          aria-label="Buscar ordens de compra"
+          onChange={(e) => busca.onChange(e.target.value)}
+        />
 
         {/* Chips de Status */}
         <div className="flex items-center gap-1.5 overflow-x-auto">
