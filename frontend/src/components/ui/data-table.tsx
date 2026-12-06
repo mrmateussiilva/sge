@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { Checkbox } from './checkbox'
 import { Table, TableContainer, TBody, Td, THead, Th, Tr, type SortDirection } from './table'
 
 export interface Column<T> {
@@ -129,15 +130,13 @@ export function DataTable<T>({
             <tr>
               {selection && (
                 <Th className="w-10">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label="Selecionar todos os itens da página"
                     checked={todasSelecionadas}
                     ref={(input) => {
                       if (input) input.indeterminate = algumaSelecionada && !todasSelecionadas
                     }}
                     onChange={alternarTodas}
-                    className="h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
                   />
                 </Th>
               )}
@@ -174,13 +173,11 @@ export function DataTable<T>({
                 >
                   {selection && (
                     <Td className="w-10">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={`Selecionar ${selection.getLabel(row)}`}
                         checked={selecionadas.has(chave)}
                         onChange={() => alternarLinha(chave)}
-                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
-                      />
+                          />
                     </Td>
                   )}
                   {columns.map((c) => (
@@ -211,21 +208,22 @@ export function DataTable<T>({
               key={chave}
               className={cn(
                 'p-4 space-y-2',
-                interativa && 'cursor-pointer',
+                interativa && 'cursor-pointer focus-visible:bg-muted/60',
                 selection && selecionadas.has(chave) && 'bg-primary/5',
                 rowClassName?.(row),
                 mobileRowClassName?.(row)
               )}
+              tabIndex={interativa ? 0 : undefined}
               onClick={interativa ? (e) => cliqueLinha(e, row) : undefined}
+              onKeyDown={interativa ? (e) => tecladoLinha(e, row) : undefined}
             >
               <div className="flex items-start gap-3">
                 {selection && (
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label={`Selecionar ${selection.getLabel(row)}`}
                     checked={selecionadas.has(chave)}
                     onChange={() => alternarLinha(chave)}
-                    className="mt-1 h-4 w-4 rounded border-input text-primary focus:ring-primary cursor-pointer"
+                    className="mt-1"
                   />
                 )}
                 <div className="min-w-0 flex-1 space-y-0.5 font-medium text-foreground">
