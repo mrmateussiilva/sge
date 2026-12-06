@@ -8,7 +8,7 @@ export const controleBase =
 
 export const controleSize = cva('', {
   variants: {
-    size: { sm: 'h-8 py-1 text-xs', default: 'h-9 py-1', lg: 'h-10 py-2' },
+    size: { sm: 'h-8 py-1 text-xs max-md:h-11 max-md:text-base', default: 'h-9 py-1 max-md:h-11 max-md:text-base', lg: 'h-10 py-2 max-md:h-11 max-md:text-base' },
   },
   defaultVariants: { size: 'default' },
 })
