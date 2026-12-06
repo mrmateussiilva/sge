@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { CategoriaItem } from '@/types'
+import { FormField } from '@/components/ui/field'
 
 interface CategoriaFormModalProps {
   isOpen: boolean
@@ -133,30 +134,28 @@ export function CategoriaFormModal({
         </div>
 
         {/* Nome */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Nome da Categoria <span className="text-destructive">*</span>
-          </label>
-          <Input
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder="Ex: Tecidos Sintéticos, Tintas Sublimáticas..."
-            required
-            autoFocus
-          />
-        </div>
+        <FormField label="Nome da Categoria" required>
+          {(campo) => (
+            <Input {...campo}
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              placeholder="Ex: Tecidos Sintéticos, Tintas Sublimáticas..."
+              required
+              autoFocus
+            />
+          )}
+        </FormField>
 
         {/* Descrição */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Descrição <span className="text-xs text-muted-foreground font-normal">(Opcional)</span>
-          </label>
-          <Input
-            value={descricao}
-            onChange={(e) => setDescricao(e.target.value)}
-            placeholder="Detalhes ou finalidade da categoria..."
-          />
-        </div>
+        <FormField label={<>Descrição <span className="text-xs text-muted-foreground font-normal">(Opcional)</span></>}>
+          {(campo) => (
+            <Input {...campo}
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+              placeholder="Detalhes ou finalidade da categoria..."
+            />
+          )}
+        </FormField>
 
         {/* Seletor de Cor */}
         <div className="space-y-2">

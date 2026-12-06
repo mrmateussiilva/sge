@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { FormField } from '@/components/ui/field'
 
 interface FechamentoNovoModalProps {
   isOpen: boolean
@@ -109,28 +110,26 @@ export function FechamentoNovoModal({
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Datas */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">
-              Data Inicial <span className="text-destructive">*</span>
-            </label>
-            <Input
-              type="date"
-              value={dataInicio}
-              onChange={(e) => setDataInicio(e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">
-              Data Final <span className="text-destructive">*</span>
-            </label>
-            <Input
-              type="date"
-              value={dataFim}
-              onChange={(e) => setDataFim(e.target.value)}
-              required
-            />
-          </div>
+          <FormField label="Data Inicial" required>
+            {(campo) => (
+              <Input {...campo}
+                type="date"
+                value={dataInicio}
+                onChange={(e) => setDataInicio(e.target.value)}
+                required
+              />
+            )}
+          </FormField>
+          <FormField label="Data Final" required>
+            {(campo) => (
+              <Input {...campo}
+                type="date"
+                value={dataFim}
+                onChange={(e) => setDataFim(e.target.value)}
+                required
+              />
+            )}
+          </FormField>
         </div>
 
         {/* Card de Revisão / Valuation Prévia */}
@@ -199,18 +198,17 @@ export function FechamentoNovoModal({
         )}
 
         {/* Observações */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Anotações / Observações do Período <span className="text-xs text-muted-foreground font-normal">(Opcional)</span>
-          </label>
-          <Textarea
-            value={observacao}
-            onChange={(e) => setObservacao(e.target.value)}
-            placeholder="Ex: Fechamento mensal de competência fiscal. Inventário físico validado pela equipe do galpão."
-            rows={2}
-            className="resize-none"
-          />
-        </div>
+        <FormField label={<>Anotações / Observações do Período <span className="text-xs text-muted-foreground font-normal">(Opcional)</span></>}>
+          {(campo) => (
+            <Textarea {...campo}
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+              placeholder="Ex: Fechamento mensal de competência fiscal. Inventário físico validado pela equipe do galpão."
+              rows={2}
+              className="resize-none"
+            />
+          )}
+        </FormField>
 
         {/* Ações */}
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">

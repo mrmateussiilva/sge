@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { FormField } from '@/components/ui/field'
 
 interface UsuarioCriarModalProps {
   isOpen: boolean
@@ -105,63 +106,59 @@ export function UsuarioCriarModal({
         )}
 
         {/* Login de Acesso */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Nome de Usuário (Login) <span className="text-destructive">*</span>
-          </label>
-          <Input
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Ex: joao.silva"
-            required
-            autoFocus
-          />
-        </div>
+        <FormField label="Nome de Usuário (Login)" required>
+          {(campo) => (
+            <Input {...campo}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Ex: joao.silva"
+              required
+              autoFocus
+            />
+          )}
+        </FormField>
 
         {/* Senha */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Senha Inicial <span className="text-destructive">*</span>
-          </label>
-          <Input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            required
-          />
-        </div>
+        <FormField label="Senha Inicial" required>
+          {(campo) => (
+            <Input {...campo}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+            />
+          )}
+        </FormField>
 
         {/* E-mail */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            E-mail Institucional <span className="text-xs text-muted-foreground font-normal">(Opcional)</span>
-          </label>
-          <Input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="colaborador@empresa.com"
-          />
-        </div>
+        <FormField label={<>E-mail Institucional <span className="text-xs text-muted-foreground font-normal">(Opcional)</span></>}>
+          {(campo) => (
+            <Input {...campo}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="colaborador@empresa.com"
+            />
+          )}
+        </FormField>
 
         {/* Perfil Operacional */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Perfil de Permissões
-          </label>
-          <Select
-            value={grupoId}
-            onChange={(e) => setGrupoId(e.target.value)}
-          >
-            <option value="">Sem perfil atribuído</option>
-            {perfis.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome} ({p.interno})
-              </option>
-            ))}
-          </Select>
-        </div>
+        <FormField label="Perfil de Permissões">
+          {(campo) => (
+            <Select {...campo}
+              value={grupoId}
+              onChange={(e) => setGrupoId(e.target.value)}
+            >
+              <option value="">Sem perfil atribuído</option>
+              {perfis.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nome} ({p.interno})
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
 
         {/* Superusuário Checkbox */}
         <div className="pt-2 border-t border-border">

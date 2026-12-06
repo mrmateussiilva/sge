@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/select'
 import { api, getErrorMessage } from '@/api/client'
 import { ProdutoSelect } from '@/components/produtos/ProdutoSelect'
 import type { ProdutoItem } from '@/types'
+import { FormField } from '@/components/ui/field'
 
 interface ItemLinha {
   id: string
@@ -214,33 +215,31 @@ export function OrdemFormModal({
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-1">
-              Fornecedor
-            </label>
-            <Select
-              value={fornecedorId}
-              onChange={(e) => setFornecedorId(e.target.value)}
-            >
-              <option value="">Selecione um fornecedor...</option>
-              {fornecedoresData?.itens?.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.nome}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <FormField label="Fornecedor">
+            {(campo) => (
+              <Select {...campo}
+                value={fornecedorId}
+                onChange={(e) => setFornecedorId(e.target.value)}
+              >
+                <option value="">Selecione um fornecedor...</option>
+                {fornecedoresData?.itens?.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.nome}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
 
-          <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-1">
-              Observações / Referência
-            </label>
-            <Input
-              placeholder="Ex: Pedido ref. reposição mensal ou NF 8452"
-              value={observacao}
-              onChange={(e) => setObservacao(e.target.value)}
-            />
-          </div>
+          <FormField label="Observações / Referência">
+            {(campo) => (
+              <Input {...campo}
+                placeholder="Ex: Pedido ref. reposição mensal ou NF 8452"
+                value={observacao}
+                onChange={(e) => setObservacao(e.target.value)}
+              />
+            )}
+          </FormField>
         </div>
 
         {/* Lista Dinâmica de Itens */}

@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { FormField } from '@/components/ui/field'
 
 interface UsuarioPerfilModalProps {
   isOpen: boolean
@@ -116,22 +117,21 @@ export function UsuarioPerfilModal({
         </div>
 
         {/* Perfil Operacional */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">
-            Perfil de Permissões
-          </label>
-          <Select
-            value={grupoId}
-            onChange={(e) => setGrupoId(e.target.value)}
-          >
-            <option value="">Sem perfil atribuído</option>
-            {perfis.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome} ({p.interno})
-              </option>
-            ))}
-          </Select>
-        </div>
+        <FormField label="Perfil de Permissões">
+          {(campo) => (
+            <Select {...campo}
+              value={grupoId}
+              onChange={(e) => setGrupoId(e.target.value)}
+            >
+              <option value="">Sem perfil atribuído</option>
+              {perfis.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nome} ({p.interno})
+                </option>
+              ))}
+            </Select>
+          )}
+        </FormField>
 
         {/* Status Ativo */}
         <div className="space-y-3 pt-2 border-t border-border">
