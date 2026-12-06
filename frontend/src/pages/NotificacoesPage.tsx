@@ -375,8 +375,9 @@ export function NotificacoesPage() {
               )}
             </FormField>
             <div className="space-y-2">
-              <label>Chave de Roteamento (Audience Key)</label>
-              <Input 
+              <label htmlFor="audience-key">Chave de Roteamento (Audience Key)</label>
+              <Input
+                id="audience-key"
                 name="audience_key" 
                 defaultValue={destinatarioEditando?.audience_key} 
                 placeholder="Ex: purchasing" 

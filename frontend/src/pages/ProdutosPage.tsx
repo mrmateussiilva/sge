@@ -20,6 +20,7 @@ import {
 import { api, getErrorMessage } from '@/api/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { SearchInput } from '@/components/ui/search-input'
 import { Badge } from '@/components/ui/badge'
 import { Modal } from '@/components/ui/modal'
@@ -576,15 +577,15 @@ export function ProdutosPage() {
           </p>
 
           <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-semibold text-foreground">
+            <label htmlFor="confirmar-exclusao-massa" className="text-xs font-semibold text-foreground">
               Para confirmar, digite <span className="font-mono text-destructive font-bold">EXCLUIR</span> abaixo:
             </label>
-            <input
+            <Input
+              id="confirmar-exclusao-massa"
               type="text"
               placeholder="Digite EXCLUIR"
               value={confirmacaoExcluirTexto}
               onChange={(e) => setConfirmacaoExcluirTexto(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-md border border-input bg-card text-sm focus:outline-none focus:ring-2 focus:ring-destructive/30"
               autoFocus
             />
           </div>
@@ -640,10 +641,11 @@ export function ProdutosPage() {
       >
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-1">
+            <label htmlFor="categoria-massa" className="text-xs font-semibold text-muted-foreground block mb-1">
               Nova Categoria *
             </label>
             <Select
+              id="categoria-massa"
               value={categoriaMassaSelecionada}
               onChange={(e) => setCategoriaMassaSelecionada(e.target.value)}
             >

@@ -165,10 +165,11 @@ export function BarcodeScannerModal({
 
           {cameras.length > 1 && (
             <div className="mt-3 w-full">
-              <label className="text-xs text-muted-foreground block mb-1">
+              <label htmlFor="scanner-camera" className="text-xs text-muted-foreground block mb-1">
                 Selecionar Câmera
               </label>
               <Select
+                id="scanner-camera"
                 value={selectedCamera}
                 onChange={(e) => setSelectedCamera(e.target.value)}
                 size="sm"
