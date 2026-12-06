@@ -171,9 +171,10 @@ export function OmieConfigModal({ isOpen, onClose }: OmieConfigModalProps) {
                     type="checkbox"
                     checked={autoSyncAtivo}
                     onChange={(e) => setAutoSyncAtivo(e.target.checked)}
+                    aria-label="Sincronização automática com a Omie"
                     className="sr-only peer"
                   />
-                  <div className="w-9 h-5 bg-muted peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                  <div className="w-9 h-5 bg-muted peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"></div>
                 </label>
               </div>
             </div>

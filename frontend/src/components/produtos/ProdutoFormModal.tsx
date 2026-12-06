@@ -168,6 +168,16 @@ export function ProdutoFormModal({
       return
     }
 
+    const positivo = (v: string) => Number(v.replace(',', '.')) > 0
+    if (metrosPorRolo && !positivo(metrosPorRolo)) {
+      toast.warning('Informe uma quantidade de metros por rolo maior que zero.')
+      return
+    }
+    if (litrosPorVidro && !positivo(litrosPorVidro)) {
+      toast.warning('Informe uma quantidade de litros por frasco maior que zero.')
+      return
+    }
+
     const payload: Record<string, any> = {
       descricao: descricao.trim(),
       tipo_produto: tipoProduto,

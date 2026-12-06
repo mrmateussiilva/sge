@@ -10,7 +10,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ className, invalid, ...props }, ref) => (
     <textarea
       ref={ref}
-      className={cn(controleBase, 'min-h-20 py-2', className)}
+      className={cn(controleBase, 'min-h-20 py-2 max-md:text-base', className)}
       {...props}
       aria-invalid={invalid ? true : props['aria-invalid']}
     />

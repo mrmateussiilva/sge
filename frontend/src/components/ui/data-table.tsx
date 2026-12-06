@@ -133,7 +133,13 @@ export function DataTable<T>({
   const acoes = colunasMobile.filter((c) => c.mobile === 'actions')
 
   if (loading) {
-    if (!desktop) return <TableSkeleton rows={loadingRows} columns={3} />
+    if (!desktop) {
+      return (
+        <div aria-busy="true">
+          <TableSkeleton rows={loadingRows} columns={3} />
+        </div>
+      )
+    }
     return (
       <TableContainer maxHeight={maxHeight}>
         <Table aria-label={ariaLabel} aria-busy="true">
@@ -252,7 +258,7 @@ export function DataTable<T>({
               key={chave}
               className={cn(
                 'p-4 space-y-2',
-                interativa && 'cursor-pointer focus-visible:bg-muted/60',
+                interativa && 'cursor-pointer focus-visible:outline-none focus-visible:bg-muted/60',
                 selection && selecionadas.has(chave) && 'bg-primary/5',
                 rowClassName?.(row),
                 mobileRowClassName?.(row)
