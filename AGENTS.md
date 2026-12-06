@@ -113,6 +113,15 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
   - `components/ui/pagination.tsx` e `components/common/QueryStates.tsx` (`TableSkeleton`, `EmptyState`, `FetchingBar`); erros de consulta com `QueryError`.
   - Listas paginadas: `useTableState` (pagina, `sort`, `direction` e filtros na URL; filtro/ordenacao voltam para a pagina 1) e `useSearchInput` para a busca; a ordenacao e feita no servidor (`sort`/`direction`, helper `ordenar_queryset` com whitelist em `estoque/views/helpers.py`). Listas pequenas sem paginacao: `useClientSort`.
   - `setSearchParams` nao enfileira atualizacoes: mude filtro e pagina numa unica chamada (`update({...})`).
+- **Formularios**: use os primitivos de `components/ui/` em vez de `<input>`, `<select>`, `<textarea>` ou checkbox crus:
+  - `FormField` (`field.tsx`): rotulo ligado ao campo (`htmlFor` via `useId`), `required`, `hint` e `error` (`aria-describedby`, `role="alert"`). Uso: `<FormField label="Nome" required error={erro}>{(campo) => <Input {...campo} />}</FormField>`. `className` vai no wrapper e `labelClassName` no rotulo.
+  - `Input`, `Select`, `Textarea`: mesmo visual e foco (`ring-2`); `invalid` marca o campo (`aria-invalid`); `size` = `sm | default | lg` (altura 44px no mobile). `Select` e nativo, com chevron proprio.
+  - `SearchInput`: busca com icone de lupa (`wrapperClassName` para largura). `Checkbox`: unico estilo de checkbox.
+  - `NumberInput`: precos e quantidades em pt-BR (virgula, `inputMode="decimal"`). O valor e a string com ponto enviada a API; use `value` + `onValueChange`, nao `type="number"`.
+  - Rotulo de grupo ou de campo composto (botoes, busca + select) sem `FormField`: ligue `htmlFor` a um `id` ou use `aria-label`.
+- **Botoes**: use `Button` (variantes e `size="icon"`) para acoes; botoes so com icone precisam de `aria-label`. Abas, chips de filtro e seletores de cor podem manter `<button>` proprio.
+- **Estados de tabela**: `DataTable` aceita `loading` (esqueleto com as colunas reais) e `empty` (ex.: `<EmptyState />` de `components/common/QueryStates.tsx`); evite texto ou spinner ad hoc.
+- **Acessibilidade global**: `:focus-visible` e `prefers-reduced-motion` ficam em `src/index.css`; nao crie estilos de foco por componente (evite `ring-primary/20`, quase invisivel). A fonte Inter e local (`@fontsource-variable/inter`), sem Google Fonts no SPA.
 - **Exclusoes Seguras**: Modais destrutivos devem exigir digitacao de confirmacao (ex: `EXCLUIR`) antes de habilitar a exclusao.
 - **Rotas SPA no Django (`core/urls.py`)**: Ao adicionar qualquer rota de primeiro nível no React Router (`frontend/src/App.tsx`), inclua imediatamente o prefixo correspondente na regex `spa_routes` em `core/urls.py` (`r'^(?:produtos|movimentacoes|ordens|notas-fiscais|...)(?:/.*)?$'`). Caso contrário, requisições diretas ou recarregamentos de página (F5) retornarão erro HTTP `404 Not Found` no Django.
 - Testes do frontend ficam ao lado do codigo (`*.test.ts(x)`), com setup em `frontend/src/test/setup.ts`. Ao mexer em `Modal`, `ConfirmDeleteModal`, `api/client.ts` ou hooks, rode `npm test`.
