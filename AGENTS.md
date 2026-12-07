@@ -174,6 +174,13 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - `POST /api/v1/notificacoes/teste/`: so admin (dispara o webhook de verdade); aceita o texto em `message` ou `mensagem` (ate 500 caracteres).
 - Telefones dos destinatarios (`GET /notificacoes/destinatarios/` e a lista em `/notificacoes/configuracoes/`): so admin. O historico (`/notificacoes/logs/`) segue visivel a qualquer usuario logado, como a tela espera.
 
+## Deploy (aprovacao manual)
+
+- Todo push na `main` inicia o workflow "Deploy para VPS", que usa o ambiente `production` do GitHub com **aprovacao manual**: o job fica pausado ate o aprovador clicar em **Review deployments > Approve** (aba Actions). Sem aprovacao, nada vai para a VPS.
+- O ambiente so aceita a branch `main`. Configuracao em Settings > Environments > production (aprovador: o dono do repositorio).
+- Os deploys sao serializados (`concurrency: deploy-producao`): um push novo espera o anterior.
+- Para publicar uma versao: suba a versao (pyproject.toml, core/settings.py, frontend/package.json, package-lock.json, uv.lock), mescle na `main`, aprove o deploy e crie a tag `vX.Y.Z` anotada no commit publicado.
+
 ## Testes e Verificacao
 
 - Rode `uv run python manage.py test` apos alterar modelos, views, fluxos de estoque, fechamento, importacao/exportacao ou autenticacao.
