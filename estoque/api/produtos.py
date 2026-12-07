@@ -11,7 +11,7 @@ from ..log_utils import log_acao
 from ..models import Categoria, Fornecedor, HistoricoPreco, Movimentacao, Produto
 from ..services.estoque_status import filtro_baixo, filtro_zerado
 from ..services.units import dinheiro_br, embalagens_estimadas, formatar_quantidade, unidade_info
-from ..views.helpers import json_erro, json_ok, produto_lista_vue_json
+from ..views.helpers import PERFIS_OPERACIONAIS, exigir_perfil, json_erro, json_ok, produto_lista_vue_json
 from ..views.helpers import parametros_ordenacao
 from ..views.produtos import CAMPOS_ORDENACAO_PRODUTOS, ordenar_produtos
 
@@ -340,6 +340,10 @@ def acao_em_massa_produtos_api(request):
     """
     if request.method != 'POST':
         return json_erro('Método não permitido.', status=405)
+    # Altera até 500 produtos de uma vez: só perfis operacionais (como as demais mutações).
+    perm_error = exigir_perfil(request, PERFIS_OPERACIONAIS)
+    if perm_error:
+        return perm_error
 
     try:
         data = json.loads(request.body)

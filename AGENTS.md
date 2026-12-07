@@ -167,6 +167,13 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - **Fila de reenvio do webhook**: quando o envio falha por motivo transitorio (rede, timeout, 5xx, 429, 401/403), `NotificationLog` guarda `tentativas` e `proxima_tentativa_em`; `python manage.py reenviar_notificacoes` reenvia o mesmo payload (mesmo `event_id`) apos 5 min, 15 min, 1 h e 4 h (no maximo 5 tentativas, eventos com ate 24 h). Erros 400/404/405/410/413/422 nao sao repetidos. Eventos `stock.*` e `teste_sistema` ficam fora da fila: o lembrete periodico ja cobre o estoque. O `entrypoint.sh` roda o comando em loop (`NOTIFICATION_RETRY_ENABLED`).
 - `/health/` executa `SELECT 1`: responde 503 se o banco falhar (o deploy usa esse endpoint e aborta nesse caso).
 
+## Permissoes (endpoints sensiveis)
+
+- Admin (notificacoes) = superusuario ou grupo `Admin` (`_is_admin` em `estoque/api/notificacoes.py`, mesma regra de `/api/v1/me/`).
+- `POST /api/v1/produtos/acao-em-massa/`: perfis operacionais (Admin, Gestor, Operador); leitura recebe 403.
+- `POST /api/v1/notificacoes/teste/`: so admin (dispara o webhook de verdade); aceita o texto em `message` ou `mensagem` (ate 500 caracteres).
+- Telefones dos destinatarios (`GET /notificacoes/destinatarios/` e a lista em `/notificacoes/configuracoes/`): so admin. O historico (`/notificacoes/logs/`) segue visivel a qualquer usuario logado, como a tela espera.
+
 ## Testes e Verificacao
 
 - Rode `uv run python manage.py test` apos alterar modelos, views, fluxos de estoque, fechamento, importacao/exportacao ou autenticacao.
