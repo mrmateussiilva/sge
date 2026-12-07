@@ -4,10 +4,18 @@ on:
   push:
     branches: [main]
 
+# Um deploy por vez: um push novo espera o anterior terminar em vez de rodar em paralelo.
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: Deploy via SSH
     runs-on: ubuntu-latest
+    # Ambiente com aprovação manual (Settings > Environments > production):
+    # o job fica parado até o aprovador liberar em "Review deployments".
+    environment: production
 
     steps:
       - name: Deploy na VPS
