@@ -51,9 +51,12 @@ class PermissoesNotificacoesTests(TestCase):
         self.client.force_login(self.superuser)
         self.assertEqual(self.post({'nome': 'Sem telefone'}).status_code, 400)
 
-    def test_qualquer_logado_lista_destinatarios(self):
+    def test_so_admin_lista_destinatarios(self):
+        # Telefones são dado pessoal: operador não vê (antes qualquer logado via).
         NotificationRecipient.objects.create(**NOVO)
         self.client.force_login(self.operador)
+        self.assertEqual(self.client.get(self.url_lista).status_code, 403)
+        self.client.force_login(self.superuser)
         self.assertEqual(len(self.client.get(self.url_lista).json()['itens']), 1)
 
     def test_admin_edita_e_exclui_e_operador_nao(self):
