@@ -181,6 +181,11 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - Os deploys sao serializados (`concurrency: deploy-producao`): um push novo espera o anterior.
 - Para publicar uma versao: suba a versao (pyproject.toml, core/settings.py, frontend/package.json, package-lock.json, uv.lock), mescle na `main`, aprove o deploy e crie a tag `vX.Y.Z` anotada no commit publicado.
 
+## Exportacoes (CSV/XLSX)
+- Texto livre vindo do usuario (descricao, fornecedor, categoria...) nunca vira formula: use `texto_seguro_csv` (CSV) e `neutralizar_formulas` (XLSX) de `estoque/views/helpers.py`; no frontend, `campoCSV` de `frontend/src/lib/csv.ts`.
+- Formulas legitimas (totais) ficam fora das colunas neutralizadas.
+- Listagens paginadas devem limitar `page_size` (padrao 20, maximo 100) e nunca devolver `str(exc)` ao cliente: logue e responda com mensagem generica.
+
 ## Testes e Verificacao
 
 - Rode `uv run python manage.py test` apos alterar modelos, views, fluxos de estoque, fechamento, importacao/exportacao ou autenticacao.
