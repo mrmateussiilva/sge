@@ -24,7 +24,8 @@ def _is_admin(user):
 @require_http_methods(['GET'])
 def listar_configuracoes(request):
     eventos = NotificationEventConfig.objects.all()
-    destinatarios = NotificationRecipient.objects.all()
+    # Telefones são dado pessoal: só admin vê a lista (a tela só a mostra para admin).
+    destinatarios = NotificationRecipient.objects.all() if _is_admin(request.user) else []
 
     dados_eventos = [
         {
@@ -81,6 +82,8 @@ def toggle_evento(request, event_name):
 @require_http_methods(['GET', 'POST'])
 def gerenciar_destinatarios(request):
     if request.method == 'GET':
+        if not _is_admin(request.user):
+            return JsonResponse({'ok': False, 'erro': 'Acesso negado'}, status=403)
         destinatarios = NotificationRecipient.objects.all()
         dados = [
             {
@@ -210,10 +213,16 @@ def listar_logs(request):
 @login_required
 @require_POST
 def disparar_teste_notificacao(request):
+    # Dispara o webhook de verdade (pode chegar ao WhatsApp): só admin.
+    if not _is_admin(request.user):
+        return JsonResponse({'ok': False, 'erro': 'Acesso negado'}, status=403)
     try:
         data = json.loads(request.body)
         audience = data.get('audience', 'admin')
-        mensagem = data.get('mensagem', 'Este é um teste de notificação do SGE!')
+        # A tela envia "message"; aceita também "mensagem". Limita o tamanho do texto livre.
+        mensagem = str(
+            data.get('mensagem') or data.get('message') or 'Este é um teste de notificação do SGE!'
+        )[:500]
     except Exception:
         audience = 'admin'
         mensagem = 'Este é um teste genérico de notificação do SGE!'
