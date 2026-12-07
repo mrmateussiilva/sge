@@ -206,6 +206,12 @@ STOCK_TARGET_MULTIPLIER = Decimal(os.getenv('STOCK_TARGET_MULTIPLIER', '2'))
 CONSUMO_API_TOKEN = os.getenv('CONSUMO_API_TOKEN', '')
 
 # ── Integração Omie ──────────────────────────────────────────────────────────
+# Chamadas HTTP à Omie: timeout por tentativa, nº de tentativas e prazo total (segundos).
+# O prazo total precisa ficar abaixo do GUNICORN_TIMEOUT (entrypoint.sh), pois a
+# sincronização manual roda dentro de uma requisição web.
+OMIE_HTTP_TIMEOUT = int(os.getenv('OMIE_HTTP_TIMEOUT', '30'))
+OMIE_HTTP_RETRIES = int(os.getenv('OMIE_HTTP_RETRIES', '3'))
+OMIE_HTTP_DEADLINE = int(os.getenv('OMIE_HTTP_DEADLINE', '60'))
 OMIE_APP_KEY = os.getenv('OMIE_APP_KEY', '')
 OMIE_APP_SECRET = os.getenv('OMIE_APP_SECRET', '')
 OMIE_CNPJ_PROPRIO = os.getenv('OMIE_CNPJ_PROPRIO', '06098674000157')

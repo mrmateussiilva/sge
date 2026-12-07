@@ -43,9 +43,15 @@ class NotificationLog(models.Model):
     http_status = models.IntegerField(blank=True, null=True)
     erro = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Fila de reenvio: número de tentativas já feitas e quando tentar de novo (None = fora da fila).
+    tentativas = models.PositiveSmallIntegerField(default=1)
+    proxima_tentativa_em = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['proxima_tentativa_em'], name='notiflog_proxima_idx'),
+        ]
         verbose_name = 'log de notificação'
         verbose_name_plural = 'logs de notificações'
 

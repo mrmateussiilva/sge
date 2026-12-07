@@ -46,10 +46,22 @@ if [ "${STOCK_REMINDER_ENABLED:-true}" = "true" ]; then
   ) &
 fi
 
+# Fila de reenvio do webhook: reenvia notificações que falharam por motivo transitório
+# (rede, timeout, 5xx), com espera crescente (5 min, 15 min, 1 h, 4 h).
+if [ "${NOTIFICATION_RETRY_ENABLED:-true}" = "true" ]; then
+  echo "[Notificações] Iniciando fila de reenvio do webhook em segundo plano..."
+  (
+    while true; do
+      sleep "${NOTIFICATION_RETRY_CHECK_SECONDS:-300}"
+      uv run python manage.py reenviar_notificacoes || echo "[Notificações] Falha no reenvio; tentará de novo no próximo ciclo."
+    done
+  ) &
+fi
+
 # Se Litestream estiver configurado, roda gunicorn encapsulado no replicate
 if [ -n "$LITESTREAM_REPLICA_URL" ]; then
   echo "[Litestream] Iniciando replicação contínua para o SQLite..."
-  exec litestream replicate -config /app/litestream.yml -exec "uv run gunicorn core.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3"
+  exec litestream replicate -config /app/litestream.yml -exec "uv run gunicorn core.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout ${GUNICORN_TIMEOUT:-120}"
 else
-  exec uv run gunicorn core.wsgi:application --bind 0.0.0.0:"${PORT:-8000}" --workers 3
+  exec uv run gunicorn core.wsgi:application --bind 0.0.0.0:"${PORT:-8000}" --workers 3 --timeout "${GUNICORN_TIMEOUT:-120}"
 fi
