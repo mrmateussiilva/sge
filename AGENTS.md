@@ -164,6 +164,7 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 
 - `OmieClient._chamar` repete falhas transitorias (rede, HTTP 429/502/503/504, HTTP 500 sem `faultcode`, resposta ilegivel) com espera crescente, respeitando `Retry-After` (teto 10s). Erros de negocio (HTTP 500 com `faultcode`, 400/401/403/404) nunca sao repetidos. `OmieAPIError.repetivel` indica o caso.
 - Prazo total por chamada: `OMIE_HTTP_DEADLINE` (60s); timeout por tentativa: `OMIE_HTTP_TIMEOUT`; tentativas: `OMIE_HTTP_RETRIES`. O prazo total deve ser menor que `GUNICORN_TIMEOUT` (120s, `entrypoint.sh`), pois a sincronizacao manual roda numa requisicao web.
+- **Fila de reenvio do webhook**: quando o envio falha por motivo transitorio (rede, timeout, 5xx, 429, 401/403), `NotificationLog` guarda `tentativas` e `proxima_tentativa_em`; `python manage.py reenviar_notificacoes` reenvia o mesmo payload (mesmo `event_id`) apos 5 min, 15 min, 1 h e 4 h (no maximo 5 tentativas, eventos com ate 24 h). Erros 400/404/405/410/413/422 nao sao repetidos. Eventos `stock.*` e `teste_sistema` ficam fora da fila: o lembrete periodico ja cobre o estoque. O `entrypoint.sh` roda o comando em loop (`NOTIFICATION_RETRY_ENABLED`).
 - `/health/` executa `SELECT 1`: responde 503 se o banco falhar (o deploy usa esse endpoint e aborta nesse caso).
 
 ## Testes e Verificacao
