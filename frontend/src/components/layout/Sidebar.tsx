@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Bell,
   FileText,
+  PackageSearch,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { Badge } from '@/components/ui/badge'
@@ -47,6 +48,15 @@ export function Sidebar({ className, onCloseMobile }: SidebarProps) {
           icon: FileSpreadsheet,
           badge: alertas?.ordens_pendentes ? String(alertas.ordens_pendentes) : undefined,
           badgeVariant: 'default' as const,
+        },
+        {
+          to: '/reposicao',
+          label: 'Reposição',
+          icon: PackageSearch,
+          badge: alertas?.estoque_baixo || alertas?.estoque_zerado
+            ? String((alertas?.estoque_baixo ?? 0) + (alertas?.estoque_zerado ?? 0))
+            : undefined,
+          badgeVariant: 'warning' as const,
         },
         {
           to: '/notas-fiscais',

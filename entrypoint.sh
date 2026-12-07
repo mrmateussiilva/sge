@@ -34,6 +34,18 @@ if [ "${BACKUP_ENABLED:-true}" = "true" ]; then
   ) &
 fi
 
+# Lembretes de estoque baixo no WhatsApp: a cada STOCK_REMINDER_CHECK_SECONDS verifica se há
+# produto abaixo do mínimo cujo último aviso passou de STOCK_REMINDER_HOURS (padrão 24h).
+if [ "${STOCK_REMINDER_ENABLED:-true}" = "true" ]; then
+  echo "[Lembretes] Iniciando verificação periódica de estoque baixo em segundo plano..."
+  (
+    while true; do
+      sleep "${STOCK_REMINDER_CHECK_SECONDS:-3600}"
+      uv run python manage.py lembrar_estoque_baixo || echo "[Lembretes] Falha ao enviar lembretes; tentará de novo no próximo ciclo."
+    done
+  ) &
+fi
+
 # Se Litestream estiver configurado, roda gunicorn encapsulado no replicate
 if [ -n "$LITESTREAM_REPLICA_URL" ]; then
   echo "[Litestream] Iniciando replicação contínua para o SQLite..."

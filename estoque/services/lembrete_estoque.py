@@ -1,0 +1,113 @@
+"""Lembretes periódicos de estoque baixo, enquanto o produto não for reposto."""
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.db.models import Q
+from django.utils import timezone
+
+from notifications.events import notify_stock_reminder, registrar_alerta_enviado
+from notifications.models import StockAlertState
+
+from ..models import Produto
+from .estoque_status import BAIXO, ZERADO, classificar_estoque, filtro_baixo, filtro_zerado
+from .sugestao_compra import gerar_sugestoes
+from .units import formatar_quantidade
+
+
+def _num(valor):
+    return float(Decimal(str(valor)))
+
+
+def produtos_em_alerta():
+    """Produtos zerados ou abaixo do mínimo, com o status de cada um."""
+    qs = (
+        Produto.objects
+        .filter(filtro_baixo() | (filtro_zerado() & Q(estoque_minimo__gt=0)))
+        .select_related('fornecedor')
+        .order_by('descricao')
+    )
+    return [(p, classificar_estoque(p).codigo) for p in qs]
+
+
+def montar_mensagem(alertas, sugestoes):
+    linhas = ['⚠️ *Estoque baixo*', '']
+    zerados = [p for p, st in alertas if st == ZERADO]
+    baixos = [p for p, st in alertas if st == BAIXO]
+    for titulo, lista in (('🔴 Zerados', zerados), ('🟠 Abaixo do mínimo', baixos)):
+        if not lista:
+            continue
+        linhas.append(f'*{titulo}*')
+        for p in lista:
+            unidade = p.unidade_base_codigo
+            linhas.append(
+                f'• {p.descricao}: {formatar_quantidade(p.quantidade_base, unidade)} '
+                f'(mín. {formatar_quantidade(p.estoque_minimo, unidade)})'
+            )
+        linhas.append('')
+    if sugestoes:
+        linhas.append('🛒 *Sugestão de compra*')
+        for grupo in sugestoes:
+            linhas.append(f'_{grupo.fornecedor_nome}_')
+            for i in grupo.itens:
+                extra = f' ({i.embalagens})' if i.embalagens else ''
+                linhas.append(f'• {i.descricao}: {formatar_quantidade(i.quantidade, i.unidade)}{extra}')
+        linhas.append('')
+    return '\n'.join(linhas).strip()
+
+
+def enviar_lembretes(horas=None, dry_run=False, agora=None):
+    """Envia um lembrete consolidado com os produtos cujo último aviso passou de ``horas``.
+
+    Também limpa o controle de produtos já repostos. Devolve um resumo (dict).
+    """
+    horas = settings.STOCK_REMINDER_HOURS if horas is None else horas
+    agora = agora or timezone.now()
+    limite = agora - timedelta(hours=horas)
+
+    alertas = produtos_em_alerta()
+    ids_em_alerta = {p.pk for p, _ in alertas}
+    if not dry_run:
+        StockAlertState.objects.exclude(product_id__in=ids_em_alerta).delete()
+
+    ultimos = dict(StockAlertState.objects.values_list('product_id', 'last_sent_at'))
+    devidos = [(p, st) for p, st in alertas if ultimos.get(p.pk) is None or ultimos[p.pk] <= limite]
+    resumo = {'em_alerta': len(alertas), 'devidos': len(devidos), 'enviado': False}
+    if not devidos:
+        return resumo
+
+    sugestoes = gerar_sugestoes([p for p, _ in devidos])
+    mensagem = montar_mensagem(devidos, sugestoes)
+    resumo['mensagem'] = mensagem
+    if dry_run:
+        return resumo
+
+    itens = [
+        {
+            'product_id': p.pk, 'product': p.descricao, 'status': st,
+            'current_stock': _num(p.quantidade_base), 'minimum_stock': _num(p.estoque_minimo or 0),
+            'unit': p.unidade_base_codigo,
+            'supplier': p.fornecedor.nome if p.fornecedor else '',
+        }
+        for p, st in devidos
+    ]
+    sugestoes_json = [
+        {
+            'fornecedor_id': g.fornecedor_id, 'fornecedor': g.fornecedor_nome,
+            'total': _num(g.total),
+            'itens': [
+                {
+                    'product_id': i.produto_id, 'product': i.descricao, 'unit': i.unidade,
+                    'quantity': _num(i.quantidade), 'unit_price': _num(i.preco_unitario),
+                    'packages': i.embalagens,
+                }
+                for i in g.itens
+            ],
+        }
+        for g in sugestoes
+    ]
+    if notify_stock_reminder(mensagem=mensagem, itens=itens, sugestoes=sugestoes_json):
+        for status in (ZERADO, BAIXO):
+            registrar_alerta_enviado([p.pk for p, st in devidos if st == status], status)
+        resumo['enviado'] = True
+    return resumo

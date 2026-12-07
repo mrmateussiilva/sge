@@ -122,6 +122,17 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       },
     },
     {
+      id: 'nav-reposicao',
+      title: 'Reposição de Estoque',
+      subtitle: 'Sugestão de compra e baixas automáticas',
+      icon: ShoppingCart,
+      category: 'Navegação',
+      action: () => {
+        navigate('/reposicao')
+        onClose()
+      },
+    },
+    {
       id: 'nav-notas-fiscais',
       title: 'Notas Fiscais de Entrada (Omie)',
       subtitle: 'NF-e Modelo 55 recebidas de fornecedores',

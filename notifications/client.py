@@ -19,7 +19,7 @@ class NotificationClient:
     @classmethod
     def send(cls, *, event, audience, data, severity='info', source='sge'):
         webhook_url = getattr(settings, 'NOTIFICATION_WEBHOOK_URL', '')
-        token = 'mateus3010'  # TODO: mover para .env
+        token = getattr(settings, 'NOTIFICATION_TOKEN', '')
         event_id = str(uuid.uuid4())
 
         if not webhook_url or not token:
