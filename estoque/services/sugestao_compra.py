@@ -1,0 +1,108 @@
+"""Sugestão automática de compra para produtos com estoque baixo ou zerado."""
+from dataclasses import dataclass, field
+from decimal import Decimal, ROUND_CEILING
+
+from django.conf import settings
+from django.db.models import Q
+
+from ..models import ItemOrdemCompra, Produto
+from .estoque_status import filtro_baixo, filtro_zerado
+
+CENTAVO = Decimal('0.01')
+STATUS_ORDEM_ABERTA = ('PENDENTE', 'APROVADA')
+
+
+@dataclass
+class ItemSugerido:
+    produto_id: int
+    descricao: str
+    unidade: str
+    saldo: Decimal
+    minimo: Decimal
+    quantidade: Decimal
+    preco_unitario: Decimal
+    embalagens: str = ''
+
+    @property
+    def total(self):
+        return (self.quantidade * self.preco_unitario).quantize(CENTAVO)
+
+
+@dataclass
+class SugestaoFornecedor:
+    fornecedor_id: int | None
+    fornecedor_nome: str
+    itens: list[ItemSugerido] = field(default_factory=list)
+
+    @property
+    def total(self):
+        return sum((i.total for i in self.itens), Decimal('0.00'))
+
+
+def _multiplo_embalagem(produto):
+    if produto.metros_por_rolo:
+        return produto.metros_por_rolo, 'rolo(s)'
+    if produto.litros_por_vidro:
+        return produto.litros_por_vidro, 'vidro(s)'
+    return None, ''
+
+
+def quantidade_sugerida(produto, fator=None):
+    """Quanto comprar para voltar ao estoque-alvo, arredondado para embalagens fechadas.
+
+    Alvo = estoque mínimo × fator (padrão: ``STOCK_TARGET_MULTIPLIER``).
+    Retorna ``(quantidade, texto_embalagens)``; quantidade 0 se não há o que repor.
+    """
+    minimo = produto.estoque_minimo
+    if minimo is None or minimo <= 0:
+        return Decimal('0.00'), ''
+    fator = Decimal(str(fator if fator is not None else settings.STOCK_TARGET_MULTIPLIER))
+    falta = (minimo * fator) - produto.quantidade_base
+    if falta <= 0:
+        return Decimal('0.00'), ''
+    multiplo, rotulo = _multiplo_embalagem(produto)
+    if multiplo:
+        n = (falta / multiplo).to_integral_value(rounding=ROUND_CEILING)
+        return (n * multiplo).quantize(CENTAVO), f'{n} {rotulo}'
+    return falta.quantize(CENTAVO, rounding=ROUND_CEILING), ''
+
+
+def produtos_para_repor():
+    """Produtos baixos/zerados com mínimo definido e sem ordem de compra em aberto."""
+    em_ordem = ItemOrdemCompra.objects.filter(
+        ordem__status__in=STATUS_ORDEM_ABERTA,
+    ).values('produto_id')
+    return (
+        Produto.objects
+        .filter(Q(filtro_baixo()) | (filtro_zerado() & Q(estoque_minimo__gt=0)))
+        .exclude(pk__in=em_ordem)
+        .select_related('fornecedor')
+        .order_by('descricao')
+    )
+
+
+def gerar_sugestoes(produtos=None):
+    """Agrupa a sugestão de compra por fornecedor."""
+    produtos = produtos_para_repor() if produtos is None else produtos
+    grupos: dict[int | None, SugestaoFornecedor] = {}
+    for produto in produtos:
+        qtd, embalagens = quantidade_sugerida(produto)
+        if qtd <= 0:
+            continue
+        fornecedor = produto.fornecedor
+        chave = fornecedor.pk if fornecedor else None
+        grupo = grupos.setdefault(
+            chave,
+            SugestaoFornecedor(chave, fornecedor.nome if fornecedor else 'Sem fornecedor'),
+        )
+        grupo.itens.append(ItemSugerido(
+            produto_id=produto.pk,
+            descricao=produto.descricao,
+            unidade=produto.unidade_base_codigo,
+            saldo=produto.quantidade_base,
+            minimo=produto.estoque_minimo,
+            quantidade=qtd,
+            preco_unitario=produto.preco_custo or Decimal('0.00'),
+            embalagens=embalagens,
+        ))
+    return sorted(grupos.values(), key=lambda g: (g.fornecedor_id is None, g.fornecedor_nome.lower()))

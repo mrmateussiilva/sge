@@ -602,3 +602,24 @@ class DeParaOmie(models.Model):
 
     def __str__(self):
         return f'{self.fornecedor_nome or self.fornecedor_cnpj} -> {self.produto.descricao}'
+
+
+class ConsumoExterno(models.Model):
+    """Lote de consumo/produção recebido de um sistema externo (baixa automática).
+
+    ``referencia`` (ex.: número da ordem de produção) torna o envio idempotente:
+    reenviar a mesma referência não baixa o estoque duas vezes.
+    """
+
+    referencia = models.CharField(max_length=100, unique=True)
+    payload_hash = models.CharField(max_length=64)
+    movimentacao_ids = models.JSONField(default=list)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-criado_em']
+        verbose_name = 'consumo externo'
+        verbose_name_plural = 'consumos externos'
+
+    def __str__(self):
+        return f'Consumo {self.referencia}'

@@ -4,6 +4,8 @@ from .. import views
 from . import (
     auth,
     categorias,
+    compras,
+    consumo,
     dashboard,
     fechamentos,
     fornecedores,
@@ -41,6 +43,14 @@ urlpatterns = [
     path('movimentacoes/', movimentacoes.listar_movimentacoes_api, name='movimentacoes_lista'),
     path('movimentacoes/registrar/', views.registrar_movimentacao, name='movimentacoes_registrar'),
     path('movimentacoes/<int:id>/excluir/', views.excluir_movimentacao, name='movimentacoes_excluir'),
+
+    # Sugestão de compra (estoque baixo)
+    path('ordens/sugestoes/', compras.sugestoes_compra_api, name='ordens_sugestoes'),
+    path('ordens/sugestoes/criar/', compras.criar_ordem_sugerida_api, name='ordens_sugestoes_criar'),
+
+    # Baixa automática por consumo/produção (token, sem sessão)
+    path('consumo/', consumo.registrar_consumo_api, name='consumo_registrar'),
+    path('consumo/historico/', consumo.historico_consumo_api, name='consumo_historico'),
 
     # Ordens de Compra
     path('ordens/', ordens.listar_ordens_api, name='ordens_lista'),

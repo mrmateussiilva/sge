@@ -152,6 +152,14 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
   - O endpoint aceita `forcar=true` para forçar busca externa quando necessário.
   - Chamadas de rede no `OmieClient` utilizam compressão HTTP `Accept-Encoding: gzip, deflate` para redução drástica de tráfego WAN.
 
+## Reposicao de Estoque (alertas, sugestao de compra, baixa automatica)
+
+- **Alerta imediato**: `Movimentacao.save()` dispara `stock.low`/`stock.zero` ao cruzar o minimo (`notifications/events.py`) e grava `StockAlertState`.
+- **Lembrete repetido**: `python manage.py lembrar_estoque_baixo [--horas N] [--dry-run]` envia um unico evento `stock.reminder` (com `mensagem` pronta em pt-BR, `itens` e `sugestoes`) para produtos baixos/zerados cujo ultimo aviso passou de `STOCK_REMINDER_HOURS`. Limpa o controle quando o produto e reposto. O `entrypoint.sh` roda o comando em loop (`STOCK_REMINDER_ENABLED`).
+- **Sugestao de compra** (`estoque/services/sugestao_compra.py`): alvo = `estoque_minimo x STOCK_TARGET_MULTIPLIER`, arredondado para rolos/vidros fechados, agrupado por fornecedor, ignorando produtos com ordem `PENDENTE`/`APROVADA`. API: `GET /api/v1/ordens/sugestoes/` e `POST /api/v1/ordens/sugestoes/criar/` (`{"fornecedor_id": N}`, cria ordem `PENDENTE`; perfil operacional).
+- **Baixa automatica por consumo**: `POST /api/v1/consumo/` com `Authorization: Bearer $CONSUMO_API_TOKEN` (ou `X-Consumo-Token`). Corpo: `{"referencia": "OP-123", "observacao": "...", "itens": [{"produto_id": 1, "quantidade": "12.5"}]}`. Idempotente por `referencia` (reenvio devolve `duplicado: true`; itens diferentes na mesma referencia = 409). Tudo ou nada: saldo insuficiente em qualquer item (422) desfaz o lote. Gera `Movimentacao` SAIDA/`PRODUCAO` com `usuario=None`, entao os alertas de estoque baixo disparam normalmente. Sem `CONSUMO_API_TOKEN` o endpoint responde 503. `GET /api/v1/consumo/historico/` (sessao) lista as ultimas 50 baixas para a tela `/reposicao`.
+- O token do webhook vem **somente** de `NOTIFICATION_TOKEN` (nunca no codigo).
+
 ## Testes e Verificacao
 
 - Rode `uv run python manage.py test` apos alterar modelos, views, fluxos de estoque, fechamento, importacao/exportacao ou autenticacao.

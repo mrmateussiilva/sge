@@ -28,6 +28,7 @@ const LogsPage = lazyPage(() => import('@/pages/LogsPage'), 'LogsPage')
 const UsuariosPage = lazyPage(() => import('@/pages/UsuariosPage'), 'UsuariosPage')
 const NotificacoesPage = lazyPage(() => import('@/pages/NotificacoesPage'), 'NotificacoesPage')
 const NotasFiscaisPage = lazyPage(() => import('@/pages/NotasFiscaisPage'), 'NotasFiscaisPage')
+const ReposicaoPage = lazyPage(() => import('@/pages/ReposicaoPage'), 'ReposicaoPage')
 const NotFoundPage = lazyPage(() => import('@/pages/NotFoundPage'), 'NotFoundPage')
 
 /**
@@ -41,6 +42,7 @@ const ROTAS: { path?: string; index?: boolean; Component: ComponentType }[] = [
   { path: 'movimentacoes', Component: MovimentacoesPage },
   { path: 'ordens', Component: OrdensPage },
   { path: 'ordens/:id', Component: OrdemDetalhePage },
+  { path: 'reposicao', Component: ReposicaoPage },
   { path: 'notas-fiscais', Component: NotasFiscaisPage },
   { path: 'fornecedores', Component: FornecedoresPage },
   { path: 'categorias', Component: CategoriasPage },

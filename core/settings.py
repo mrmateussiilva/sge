@@ -5,13 +5,14 @@ Django settings for core project.
 import base64
 import hashlib
 import os
+from decimal import Decimal
 import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-APP_VERSION = '1.17.0'
+APP_VERSION = '1.18.0'
 
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -195,6 +196,14 @@ LOGOUT_REDIRECT_URL = '/accounts/login/'
 # ── Notificações ─────────────────────────────────────────────────────────────
 NOTIFICATION_WEBHOOK_URL = os.getenv('NOTIFICATION_WEBHOOK_URL', '')
 NOTIFICATION_TOKEN = os.getenv('NOTIFICATION_TOKEN', '')
+# Lembretes de estoque baixo: intervalo mínimo (em horas) entre avisos do mesmo produto.
+STOCK_REMINDER_HOURS = int(os.getenv('STOCK_REMINDER_HOURS', '24'))
+# Sugestão de compra: repor até (estoque mínimo × este fator).
+STOCK_TARGET_MULTIPLIER = Decimal(os.getenv('STOCK_TARGET_MULTIPLIER', '2'))
+
+# ── Baixa automática por consumo/produção (API externa) ─────────────────────
+# Token compartilhado com o sistema que informa o consumo. Vazio = endpoint desativado.
+CONSUMO_API_TOKEN = os.getenv('CONSUMO_API_TOKEN', '')
 
 # ── Integração Omie ──────────────────────────────────────────────────────────
 OMIE_APP_KEY = os.getenv('OMIE_APP_KEY', '')

@@ -427,3 +427,31 @@ export interface NotificacaoLogsResponse {
   itens: NotificacaoLog[]
   paginacao: Paginacao
 }
+
+export interface SugestaoItem {
+  produto_id: number
+  descricao: string
+  unidade: string
+  saldo: number
+  minimo: number
+  quantidade_sugerida: number
+  embalagens: string
+  preco_unitario: number
+  total: number
+}
+
+export interface SugestaoFornecedor {
+  fornecedor_id: number | null
+  fornecedor: string
+  total: number
+  total_formatado: string
+  itens: SugestaoItem[]
+}
+
+export interface ConsumoRecebido {
+  id: number
+  referencia: string
+  criado_em: string
+  criado_em_formatado: string
+  itens: { produto_id: number; produto: string; quantidade: number; quantidade_formatada: string }[]
+}

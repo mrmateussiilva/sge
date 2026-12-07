@@ -1,12 +1,15 @@
 from decimal import Decimal
 import logging
 
+from django.utils import timezone
+
 from .client import NotificationClient
-from .models import NotificationEventConfig
+from .models import NotificationEventConfig, StockAlertState
 
 
 STOCK_LOW = 'stock.low'
 STOCK_ZERO = 'stock.zero'
+STOCK_REMINDER = 'stock.reminder'
 NFE_RECEIVED = 'nfe.received'
 SOURCE_SGE = 'sge'
 
@@ -84,12 +87,45 @@ def notify_stock_threshold_crossed(
         STOCK_ZERO: 'critical',
     }
 
-    return NotificationClient.send(
+    enviado = NotificationClient.send(
         event=event,
         source=SOURCE_SGE,
         audience=config.audience,
         severity=severity_map.get(event, 'info'),
         data=data,
+    )
+    if enviado:
+        # Evita que o lembrete periódico repita este aviso logo em seguida.
+        registrar_alerta_enviado(
+            [product_id], 'ZERADO' if event == STOCK_ZERO else 'BAIXO',
+        )
+    return enviado
+
+
+def registrar_alerta_enviado(product_ids, status):
+    agora = timezone.now()
+    for product_id in product_ids:
+        StockAlertState.objects.update_or_create(
+            product_id=product_id,
+            defaults={'status': status, 'last_sent_at': agora},
+        )
+
+
+def notify_stock_reminder(*, mensagem, itens, sugestoes):
+    """Envia um único lembrete consolidado de estoque baixo, com sugestão de compra.
+
+    ``itens`` e ``sugestoes`` são listas de dicts simples (JSON). ``mensagem`` é o texto
+    pronto em pt-BR para o fluxo do WhatsApp usar direto. Retorna True se enviado.
+    """
+    config = get_event_config(STOCK_REMINDER)
+    if config is None or not config.enabled:
+        return False
+    return NotificationClient.send(
+        event=STOCK_REMINDER,
+        source=SOURCE_SGE,
+        audience=config.audience,
+        severity='warning',
+        data={'mensagem': mensagem, 'itens': itens, 'sugestoes': sugestoes},
     )
 
 

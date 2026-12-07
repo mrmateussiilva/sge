@@ -51,3 +51,22 @@ class NotificationLog(models.Model):
 
     def __str__(self):
         return f'{self.event} -> {self.audience} (Sucesso: {self.sucesso})'
+
+
+class StockAlertState(models.Model):
+    """Controla quando o último alerta de estoque baixo/zerado foi enviado por produto.
+
+    Existe uma linha enquanto o produto permanece abaixo do mínimo; ela é removida
+    quando o saldo é reposto. Serve de base para os lembretes periódicos.
+    """
+
+    product_id = models.IntegerField(unique=True)
+    status = models.CharField(max_length=20)
+    last_sent_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = 'estado de alerta de estoque'
+        verbose_name_plural = 'estados de alertas de estoque'
+
+    def __str__(self):
+        return f'Produto {self.product_id} ({self.status})'
