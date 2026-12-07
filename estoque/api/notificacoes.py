@@ -10,7 +10,14 @@ from notifications.client import NotificationClient
 
 
 def _is_admin(user):
-    return getattr(user, 'permissoes', {}).get('admin', False)
+    """Admin = superusuário ou membro do grupo "Admin" (mesma regra de /api/v1/me/).
+
+    Atenção: o usuário do Django não tem atributo ``permissoes``; esse objeto só existe
+    na resposta JSON de ``/me/``. Ler esse atributo aqui negava acesso a todo mundo.
+    """
+    if not getattr(user, 'is_authenticated', False):
+        return False
+    return user.is_superuser or user.groups.filter(name='Admin').exists()
 
 
 @login_required
