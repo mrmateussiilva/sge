@@ -1,22 +1,30 @@
 """
 Teste rápido do webhook n8n — sem precisar subir o Django.
 
-Preencha as variáveis abaixo e rode:
-    uv run python scripts/testar_webhook.py
-ou
-    python scripts/testar_webhook.py
+O token NUNCA deve ficar escrito neste arquivo. Informe-o pelo ambiente:
+
+    NOTIFICATION_TOKEN='token-do-n8n' python scripts/testar_webhook.py
+
+Opcional: NOTIFICATION_WEBHOOK_URL (padrão abaixo).
+
+ATENÇÃO: o script envia 3 eventos de verdade ao n8n (teste_sistema, stock.low e
+stock.zero). Se o fluxo estiver ligado ao WhatsApp, as mensagens chegam aos
+destinatários reais.
 """
 
 import json
+import os
 import socket
 import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-# ─── CONFIG — preencha aqui ──────────────────────────────────────────────────
-WEBHOOK_URL = "https://n8n.corrigeja.com.br/webhook/notifications/v3"
-TOKEN       = "mateus3010"   # cole o token que o n8n espera
+# ─── CONFIG — vem do ambiente (mesmos nomes do .env do SGE) ──────────────────
+WEBHOOK_URL = os.environ.get(
+    "NOTIFICATION_WEBHOOK_URL", "https://n8n.corrigeja.com.br/webhook/notifications/v3"
+)
+TOKEN = os.environ.get("NOTIFICATION_TOKEN", "").strip()
 # ─────────────────────────────────────────────────────────────────────────────
 
 TIMEOUT = 10  # segundos
@@ -70,9 +78,10 @@ def enviar(event: str, audience: str, data: dict, severity: str = "info") -> boo
 
 
 def main():
-    if TOKEN == "SEU_TOKEN_AQUI":
-        print("⚠️  Preencha TOKEN no início do script antes de rodar!")
-        return
+    if not TOKEN:
+        print("⚠️  Defina NOTIFICATION_TOKEN no ambiente antes de rodar. Exemplo:")
+        print("    NOTIFICATION_TOKEN='token-do-n8n' python scripts/testar_webhook.py")
+        return 1
 
     print("=" * 60)
     print("SGE — Teste de Webhook n8n")
@@ -126,4 +135,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
