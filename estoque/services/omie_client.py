@@ -30,6 +30,19 @@ logger = logging.getLogger(__name__)
 
 OMIE_BASE_URL = 'https://app.omie.com.br/api/v1/'
 
+# Status HTTP que indicam indisponibilidade/limite temporário (vale tentar de novo).
+HTTP_REPETIVEIS = {429, 502, 503, 504}
+
+
+def _ler_retry_after(headers) -> float | None:
+    """Lê ``Retry-After`` em segundos (a forma de data HTTP é ignorada)."""
+    if not headers:
+        return None
+    try:
+        return float(headers.get('Retry-After'))
+    except (TypeError, ValueError):
+        return None
+
 
 def limpar_cnpj(val: str | None) -> str:
     """Remove caracteres não numéricos de um CNPJ/CPF."""
@@ -77,9 +90,19 @@ def _converter_int(val: Any, default: int = 0) -> int:
 class OmieAPIError(Exception):
     """Erro retornado pela API do Omie."""
 
-    def __init__(self, codigo: str, descricao: str):
+    def __init__(
+        self,
+        codigo: str,
+        descricao: str,
+        repetivel: bool | None = None,
+        retry_after: float | None = None,
+    ):
         self.codigo = codigo
         self.descricao = descricao
+        # Falhas transitórias (rede, 429, 502/503/504, resposta ilegível) podem ser repetidas;
+        # erros de negócio da API (credencial inválida, faultcode) nunca.
+        self.repetivel = (codigo == 'NETWORK') if repetivel is None else repetivel
+        self.retry_after = retry_after
         super().__init__(f'[{codigo}] {descricao}')
 
 
@@ -144,6 +167,7 @@ class OmieClient:
 
     ENDPOINT_NOTA_ENTRADA = 'produtos/notaentrada/'
     ENDPOINT_RECEBIMENTO = 'produtos/recebimentonfe/'
+    ESPERA_MAXIMA = 10.0  # segundos; teto da espera entre tentativas (inclui Retry-After)
 
     def __init__(self, app_key: str | None = None, app_secret: str | None = None):
         db_key, db_secret = obter_credenciais_omie()
@@ -156,26 +180,43 @@ class OmieClient:
             )
 
     def _chamar(self, endpoint: str, metodo: str, param: dict[str, Any]) -> dict:
-        """Chamada JSON-RPC com retry (backoff) apenas para falhas de rede/timeout.
+        """Chamada JSON-RPC com retry (backoff) para falhas transitórias.
 
-        Erros da API (credencial inválida, faultcode) não são repetidos.
+        Repete rede/timeout, HTTP 429/502/503/504 e resposta ilegível, respeitando
+        ``Retry-After`` (limitado a ``ESPERA_MAXIMA``). Erros da API (credencial inválida,
+        faultcode) não são repetidos. O conjunto inteiro respeita ``OMIE_HTTP_DEADLINE``
+        segundos, para não estourar o timeout do Gunicorn quando chamado numa requisição web.
         """
         tentativas = max(1, int(getattr(settings, 'OMIE_HTTP_RETRIES', 3)))
+        timeout = float(getattr(settings, 'OMIE_HTTP_TIMEOUT', 30))
+        prazo_total = float(getattr(settings, 'OMIE_HTTP_DEADLINE', 60))
+        limite = time.monotonic() + prazo_total
         for tentativa in range(1, tentativas + 1):
+            restante = limite - time.monotonic()
             try:
-                return self._chamar_uma_vez(endpoint, metodo, param)
+                return self._chamar_uma_vez(
+                    endpoint, metodo, param, timeout=max(1.0, min(timeout, restante)),
+                )
             except OmieAPIError as exc:
-                if exc.codigo != 'NETWORK' or tentativa == tentativas:
+                if not exc.repetivel or tentativa == tentativas:
                     raise
-                espera = 0.5 * (2 ** (tentativa - 1))
+                espera = exc.retry_after if exc.retry_after is not None else 0.5 * (2 ** (tentativa - 1))
+                espera = min(max(espera, 0.0), self.ESPERA_MAXIMA)
+                if time.monotonic() + espera >= limite:
+                    logger.warning('Omie: prazo total de %.0fs esgotado; desistindo (%s).', prazo_total, exc)
+                    raise
                 logger.warning(
-                    'Falha de rede na Omie (%s), tentativa %d/%d; nova tentativa em %.1fs',
+                    'Falha transitória na Omie (%s), tentativa %d/%d; nova tentativa em %.1fs',
                     exc, tentativa, tentativas, espera,
                 )
                 time.sleep(espera)
 
-    def _chamar_uma_vez(self, endpoint: str, metodo: str, param: dict[str, Any]) -> dict:
+    def _chamar_uma_vez(
+        self, endpoint: str, metodo: str, param: dict[str, Any], timeout: float | None = None,
+    ) -> dict:
         """Executa uma chamada JSON-RPC para a API Omie."""
+        if timeout is None:
+            timeout = float(getattr(settings, 'OMIE_HTTP_TIMEOUT', 30))
         url = OMIE_BASE_URL + endpoint
         payload = {
             'call': metodo,
@@ -191,11 +232,11 @@ class OmieClient:
             headers={
                 'Content-Type': 'application/json',
                 'Accept-Encoding': 'gzip, deflate',
-                'User-Agent': 'Mozilla/5.0 (compatible; SGE/1.14.0; +https://sge.finderbit.com.br)',
+                'User-Agent': f'Mozilla/5.0 (compatible; SGE/{settings.APP_VERSION}; +https://sge.finderbit.com.br)',
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=int(getattr(settings, 'OMIE_HTTP_TIMEOUT', 30))) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw_bytes = resp.read()
                 content_encoding = (resp.headers.get('Content-Encoding') or '').lower()
                 if 'gzip' in content_encoding:
@@ -219,14 +260,25 @@ class OmieClient:
                     pass
             corpo = raw_err.decode('utf-8', errors='replace')
             logger.error('Omie HTTPError %s: %s', exc.code, corpo)
+            retry_after = _ler_retry_after(getattr(exc, 'headers', None))
             try:
                 err = json.loads(corpo)
+                faultcode = err.get('faultcode') if isinstance(err, dict) else None
+            except (json.JSONDecodeError, AttributeError):
+                err, faultcode = None, None
+            if faultcode is not None:
+                # A Omie devolve erros de negócio como HTTP 500 com faultcode: não repetir.
                 raise OmieAPIError(
-                    str(err.get('faultcode', exc.code)),
-                    err.get('faultstring', corpo),
+                    str(faultcode), err.get('faultstring', corpo),
+                    repetivel=exc.code == 429, retry_after=retry_after,
                 ) from exc
-            except (json.JSONDecodeError, KeyError):
-                raise OmieAPIError(str(exc.code), corpo) from exc
+            transitorio = exc.code in HTTP_REPETIVEIS or exc.code == 500
+            raise OmieAPIError(
+                str(exc.code), corpo, repetivel=transitorio, retry_after=retry_after,
+            ) from exc
+        except (ValueError, zlib.error) as exc:
+            # 200 com corpo que não é JSON/gzip válido (ex.: página de erro de proxy).
+            raise OmieAPIError('RESPOSTA_INVALIDA', f'Resposta ilegível da Omie: {exc}', repetivel=True) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise OmieAPIError('NETWORK', str(exc)) from exc
 

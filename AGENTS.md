@@ -160,6 +160,12 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - **Baixa automatica por consumo**: `POST /api/v1/consumo/` com `Authorization: Bearer $CONSUMO_API_TOKEN` (ou `X-Consumo-Token`). Corpo: `{"referencia": "OP-123", "observacao": "...", "itens": [{"produto_id": 1, "quantidade": "12.5"}]}`. Idempotente por `referencia` (reenvio devolve `duplicado: true`; itens diferentes na mesma referencia = 409). Tudo ou nada: saldo insuficiente em qualquer item (422) desfaz o lote. Gera `Movimentacao` SAIDA/`PRODUCAO` com `usuario=None`, entao os alertas de estoque baixo disparam normalmente. Sem `CONSUMO_API_TOKEN` o endpoint responde 503. `GET /api/v1/consumo/historico/` (sessao) lista as ultimas 50 baixas para a tela `/reposicao`.
 - O token do webhook vem **somente** de `NOTIFICATION_TOKEN` (nunca no codigo).
 
+## Resiliencia (Omie, health e Gunicorn)
+
+- `OmieClient._chamar` repete falhas transitorias (rede, HTTP 429/502/503/504, HTTP 500 sem `faultcode`, resposta ilegivel) com espera crescente, respeitando `Retry-After` (teto 10s). Erros de negocio (HTTP 500 com `faultcode`, 400/401/403/404) nunca sao repetidos. `OmieAPIError.repetivel` indica o caso.
+- Prazo total por chamada: `OMIE_HTTP_DEADLINE` (60s); timeout por tentativa: `OMIE_HTTP_TIMEOUT`; tentativas: `OMIE_HTTP_RETRIES`. O prazo total deve ser menor que `GUNICORN_TIMEOUT` (120s, `entrypoint.sh`), pois a sincronizacao manual roda numa requisicao web.
+- `/health/` executa `SELECT 1`: responde 503 se o banco falhar (o deploy usa esse endpoint e aborta nesse caso).
+
 ## Testes e Verificacao
 
 - Rode `uv run python manage.py test` apos alterar modelos, views, fluxos de estoque, fechamento, importacao/exportacao ou autenticacao.
