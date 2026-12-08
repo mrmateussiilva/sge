@@ -28,8 +28,10 @@ from .helpers import (
     json_erro,
     ordenar_queryset,
     json_ok,
+    neutralizar_formulas,
     PERFIS_OPERACIONAIS,
     requisicao_htmx,
+    texto_seguro_csv,
 )
 
 logger = logging.getLogger(__name__)
@@ -423,9 +425,9 @@ def exportar_csv(request):
     produtos = Produto.objects.select_related('fornecedor').all()
     for p in produtos:
         writer.writerow([
-            p.descricao,
+            texto_seguro_csv(p.descricao),
             p.get_tipo_produto_display(),
-            p.fornecedor.nome if p.fornecedor else '',
+            texto_seguro_csv(p.fornecedor.nome) if p.fornecedor else '',
             p.unidade_simbolo,
             p.quantidade_formatada,
             p.preco_custo if p.preco_custo is not None else '',
@@ -829,6 +831,9 @@ def exportar_atual_xlsx(request):
                 c.number_format = '0.0"%"'
             elif col_num == 6:
                 c.number_format = '#,##0.00'
+
+    # Nenhuma fórmula legítima nesta planilha: tudo que parecer fórmula é texto digitado.
+    neutralizar_formulas(ws, range(1, len(headers) + 1), linha_inicial=2)
 
     for col in ws.columns:
         max_len = max(len(str(cell.value or '')) for cell in col)

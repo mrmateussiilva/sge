@@ -31,6 +31,7 @@ import { Badge } from '@/components/ui/badge'
 import { OmieConfigModal } from '@/components/omie/OmieConfigModal'
 import { OmieImportarModal } from '@/components/omie/OmieImportarModal'
 import type { OmieNotasResponse, NotaOmie, OmieConfigResponse, OmieSyncResponse, DanfeResponse } from '@/types'
+import { campoCSV } from '@/lib/csv'
 
 const PERIODOS_OPCOES = [
   { dias: 7, label: '7 dias' },
@@ -202,15 +203,16 @@ export function NotasFiscaisPage() {
 
     const linhas = notas.map((n) =>
       [
-        `"${n.numero_nfe || ''}"`,
-        `"${n.serie || ''}"`,
-        `"${n.data_emissao || ''}"`,
-        `"${(n.fornecedor_nome || '').replace(/"/g, '""')}"`,
-        `"${(n.fornecedor_razao || '').replace(/"/g, '""')}"`,
-        `"${n.fornecedor_cnpj || ''}"`,
+        campoCSV(n.numero_nfe),
+        campoCSV(n.serie),
+        campoCSV(n.data_emissao),
+        campoCSV(n.fornecedor_nome),
+        campoCSV(n.fornecedor_razao),
+        campoCSV(n.fornecedor_cnpj),
+        // Valor monetário é número gerado aqui (pode ser negativo): não recebe apóstrofo.
         `"${(n.valor_total || 0).toFixed(2).replace('.', ',')}"`,
-        `"${n.etapa || ''}"`,
-        `"${n.chave_nfe || ''}"`,
+        campoCSV(n.etapa),
+        campoCSV(n.chave_nfe),
       ].join(';')
     )
 

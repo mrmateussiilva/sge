@@ -239,7 +239,9 @@ def criar_usuario_api(request):
     if grupo_id:
         try:
             grupo = Group.objects.get(id=grupo_id)
-            user.groups.add(grupo)
+            # O sinal de criação já pôs o usuário em "Visualizador"; set() troca o perfil
+            # em vez de acumular dois (o que deixava o usuário com perfis conflitantes).
+            user.groups.set([grupo])
         except Group.DoesNotExist:
             pass
 
