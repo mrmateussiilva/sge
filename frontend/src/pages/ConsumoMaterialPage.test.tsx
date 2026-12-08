@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -97,21 +97,59 @@ describe('ConsumoMaterialPage', () => {
     expect(screen.getAllByText('50 m').length).toBeGreaterThan(0)
   })
 
-  it('filtra só o que precisa comprar', async () => {
+  const tabela = () => within(screen.getByRole('region', { name: 'Todos os materiais' }))
+
+  it('destaca em cartões o que comprar agora, urgentes primeiro', async () => {
+    renderizar()
+    const lista = await screen.findByRole('list', { name: 'Materiais para comprar' })
+    const cartoes = within(lista).getAllByRole('listitem')
+    expect(cartoes).toHaveLength(2)
+    expect(cartoes[0]).toHaveTextContent('Tinta Cyan')
+    expect(cartoes[0]).toHaveTextContent('Urgente')
+    expect(cartoes[0]).toHaveTextContent('10 vidro(s)')
+    expect(within(lista).queryByText('Papel Sublimático')).not.toBeInTheDocument()
+  })
+
+  it('copia a lista de compras', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderizar()
+    await userEvent.click(await screen.findByRole('button', { name: /copiar lista/i }))
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const texto = writeText.mock.calls[0][0] as string
+    expect(texto).toContain('- Tinta Cyan: 10 L (10 vidro(s))')
+    expect(texto).toContain('- Tecido Oxford: 50 m (1 rolo(s))')
+    expect(texto).not.toContain('Papel Sublimático')
+  })
+
+  it('filtra por situação', async () => {
     renderizar()
     await screen.findAllByText('Tinta Cyan')
-    expect(screen.getAllByText('Papel Sublimático').length).toBeGreaterThan(0)
-    await userEvent.click(screen.getByLabelText('Só o que precisa comprar'))
-    expect(screen.queryByText('Papel Sublimático')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Tecido Oxford').length).toBeGreaterThan(0)
+    expect(tabela().getAllByText('Papel Sublimático').length).toBeGreaterThan(0)
+    await userEvent.click(screen.getByRole('button', { name: /Comprar\s*1/ }))
+    expect(tabela().queryByText('Papel Sublimático')).not.toBeInTheDocument()
+    expect(tabela().queryByText('Tinta Cyan')).not.toBeInTheDocument()
+    expect(tabela().getAllByText('Tecido Oxford').length).toBeGreaterThan(0)
   })
 
   it('busca por nome', async () => {
     renderizar()
     await screen.findAllByText('Tinta Cyan')
     await userEvent.type(screen.getByLabelText('Buscar material'), 'oxford')
-    expect(screen.queryByText('Tinta Cyan')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Tecido Oxford').length).toBeGreaterThan(0)
+    expect(tabela().queryByText('Tinta Cyan')).not.toBeInTheDocument()
+    expect(tabela().getAllByText('Tecido Oxford').length).toBeGreaterThan(0)
+  })
+
+  it('pagina a tabela quando há muitos materiais', async () => {
+    const muitos = Array.from({ length: 20 }, (_, n) =>
+      item({ produto_id: 100 + n, descricao: `Material ${String(n).padStart(2, '0')}` }),
+    )
+    get.mockResolvedValue({ ...RESPOSTA, produtos: muitos, resumo: { urgentes: 0, a_comprar: 0 } })
+    renderizar()
+    await screen.findAllByText('Material 00')
+    expect(tabela().queryByText('Material 19')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima página' }))
+    expect(tabela().getAllByText('Material 19').length).toBeGreaterThan(0)
   })
 
   it('mostra estado vazio sem saídas', async () => {
