@@ -21,7 +21,7 @@ from ..services.fechamentos import criar_fechamento_periodo
 from ..services.units import UNIDADES, dinheiro_br
 from .helpers import (
     PERFIS_OPERACIONAIS, data_iso, exigir_admin_json, exigir_perfil, json_erro, json_ok,
-    requisicao_htmx, resumo_fechamento
+    neutralizar_formulas, requisicao_htmx, resumo_fechamento
 )
 
 
@@ -310,6 +310,8 @@ def exportar_fechamento_xlsx(request, id):
                 cell.number_format = '#,##0.00'
 
     end_row = ws.max_row
+    # Colunas de texto livre (descrição, tipo, categoria, fornecedor, unidade): nunca fórmula.
+    neutralizar_formulas(ws, range(1, 6), linha_inicial=start_row, linha_final=end_row)
     ws.append([
         "TOTAL GERAL", "", "", "", "",
         "Quantidades por unidade não são somadas", "", "",

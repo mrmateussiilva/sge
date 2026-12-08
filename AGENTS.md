@@ -174,12 +174,22 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - `POST /api/v1/notificacoes/teste/`: so admin (dispara o webhook de verdade); aceita o texto em `message` ou `mensagem` (ate 500 caracteres).
 - Telefones dos destinatarios (`GET /notificacoes/destinatarios/` e a lista em `/notificacoes/configuracoes/`): so admin. O historico (`/notificacoes/logs/`) segue visivel a qualquer usuario logado, como a tela espera.
 
+## Consumo de material (`/consumo-material`)
+- Consumo = movimentacoes `SAIDA` (so quantidade, sem R$, sem depender de fornecedor). Logica em `estoque/services/consumo_material.py`; API `GET /api/v1/consumo-material/`.
+- Ajuste de inventario nao e consumo: `registrar_ajuste_saldo` grava `motivo='AJUSTE'`; registros antigos sem motivo sao reconhecidos pelo texto da observacao (`PREFIXOS_AJUSTE_LEGADO`). Nao mude esses textos sem atualizar a lista.
+- Sugestao de compra = media por dia (ultimos 90 dias, ou o historico que existir) x 30 dias - saldo - ordens abertas, arredondada para rolo/vidro (`arredondar_para_embalagem`).
+
 ## Deploy (aprovacao manual)
 
 - Todo push na `main` inicia o workflow "Deploy para VPS", que usa o ambiente `production` do GitHub com **aprovacao manual**: o job fica pausado ate o aprovador clicar em **Review deployments > Approve** (aba Actions). Sem aprovacao, nada vai para a VPS.
 - O ambiente so aceita a branch `main`. Configuracao em Settings > Environments > production (aprovador: o dono do repositorio).
 - Os deploys sao serializados (`concurrency: deploy-producao`): um push novo espera o anterior.
 - Para publicar uma versao: suba a versao (pyproject.toml, core/settings.py, frontend/package.json, package-lock.json, uv.lock), mescle na `main`, aprove o deploy e crie a tag `vX.Y.Z` anotada no commit publicado.
+
+## Exportacoes (CSV/XLSX)
+- Texto livre vindo do usuario (descricao, fornecedor, categoria...) nunca vira formula: use `texto_seguro_csv` (CSV) e `neutralizar_formulas` (XLSX) de `estoque/views/helpers.py`; no frontend, `campoCSV` de `frontend/src/lib/csv.ts`.
+- Formulas legitimas (totais) ficam fora das colunas neutralizadas.
+- Listagens paginadas devem limitar `page_size` (padrao 20, maximo 100) e nunca devolver `str(exc)` ao cliente: logue e responda com mensagem generica.
 
 ## Testes e Verificacao
 

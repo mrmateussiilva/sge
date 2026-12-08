@@ -133,6 +133,17 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       },
     },
     {
+      id: 'nav-consumo-material',
+      title: 'Consumo de Material',
+      subtitle: 'Uso em 1, 6 e 12 meses e quanto comprar para 30 dias',
+      icon: FileBarChart,
+      category: 'Navegação',
+      action: () => {
+        navigate('/consumo-material')
+        onClose()
+      },
+    },
+    {
       id: 'nav-notas-fiscais',
       title: 'Notas Fiscais de Entrada (Omie)',
       subtitle: 'NF-e Modelo 55 recebidas de fornecedores',

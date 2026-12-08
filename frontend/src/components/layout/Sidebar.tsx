@@ -15,6 +15,7 @@ import {
   Bell,
   FileText,
   PackageSearch,
+  TrendingDown,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { Badge } from '@/components/ui/badge'
@@ -58,6 +59,7 @@ export function Sidebar({ className, onCloseMobile }: SidebarProps) {
             : undefined,
           badgeVariant: 'warning' as const,
         },
+        { to: '/consumo-material', label: 'Consumo de Material', icon: TrendingDown },
         {
           to: '/notas-fiscais',
           label: 'Notas de Entrada (Omie)',

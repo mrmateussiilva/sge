@@ -135,9 +135,9 @@ def listar_notas_omie_api(request):
                 status=502,
             )
         except Exception as exc:
-            logger.exception('Erro inesperado ao consultar recebimentos da Omie: %s', exc)
+            logger.exception('Erro inesperado ao consultar recebimentos da Omie')
             return json_erro(
-                f'Não foi possível consultar os recebimentos no Omie: {exc}',
+                'Não foi possível consultar os recebimentos no Omie. Tente novamente em instantes.',
                 codigo='OMIE_ERRO_INTERNO',
                 status=500,
             )

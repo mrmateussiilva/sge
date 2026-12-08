@@ -6,6 +6,7 @@ from . import (
     categorias,
     compras,
     consumo,
+    consumo_material,
     dashboard,
     fechamentos,
     fornecedores,
@@ -43,6 +44,9 @@ urlpatterns = [
     path('movimentacoes/', movimentacoes.listar_movimentacoes_api, name='movimentacoes_lista'),
     path('movimentacoes/registrar/', views.registrar_movimentacao, name='movimentacoes_registrar'),
     path('movimentacoes/<int:id>/excluir/', views.excluir_movimentacao, name='movimentacoes_excluir'),
+
+    # Consumo de material (1/6/12 meses) e compra para 30 dias
+    path('consumo-material/', consumo_material.consumo_material_api, name='consumo_material'),
 
     # Sugestão de compra (estoque baixo)
     path('ordens/sugestoes/', compras.sugestoes_compra_api, name='ordens_sugestoes'),

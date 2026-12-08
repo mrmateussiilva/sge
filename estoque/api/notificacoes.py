@@ -1,4 +1,6 @@
 import json
+import logging
+
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods, require_POST
@@ -7,6 +9,24 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 
 from notifications.models import NotificationEventConfig, NotificationRecipient, NotificationLog
 from notifications.client import NotificationClient
+
+logger = logging.getLogger(__name__)
+
+PAGE_SIZE_PADRAO = 20
+PAGE_SIZE_MAXIMO = 100
+
+ERRO_DADOS_INVALIDOS = 'Dados inválidos. Confira os campos enviados.'
+ERRO_GENERICO = 'Não foi possível concluir a operação.'
+
+
+def _erro_de_escrita(exc):
+    """Resposta 400 sem expor o texto interno da exceção (SQL, caminhos, nomes de campo)."""
+    if isinstance(exc, (json.JSONDecodeError, KeyError, TypeError, ValueError)):
+        mensagem = ERRO_DADOS_INVALIDOS
+    else:
+        logger.exception('Falha ao gravar configuração de notificações')
+        mensagem = ERRO_GENERICO
+    return JsonResponse({'ok': False, 'erro': mensagem}, status=400)
 
 
 def _is_admin(user):
@@ -75,7 +95,7 @@ def toggle_evento(request, event_name):
     except NotificationEventConfig.DoesNotExist:
         return JsonResponse({'ok': False, 'erro': 'Evento não encontrado'}, status=404)
     except Exception as e:
-        return JsonResponse({'ok': False, 'erro': str(e)}, status=400)
+        return _erro_de_escrita(e)
 
 
 @login_required
@@ -118,7 +138,7 @@ def gerenciar_destinatarios(request):
                 'ativo': destinatario.ativo
             }, status=201)
         except Exception as e:
-            return JsonResponse({'ok': False, 'erro': str(e)}, status=400)
+            return _erro_de_escrita(e)
 
 
 @login_required
@@ -147,7 +167,7 @@ def detalhe_destinatario(request, destinatario_id):
             destinatario.save()
             return JsonResponse({'ok': True})
         except Exception as e:
-            return JsonResponse({'ok': False, 'erro': str(e)}, status=400)
+            return _erro_de_escrita(e)
             
     elif request.method == 'DELETE':
         destinatario.delete()
@@ -173,10 +193,13 @@ def listar_logs(request):
     # Paginação
     try:
         page_num = int(request.GET.get('page', 1))
-        page_size = int(request.GET.get('page_size', 20))
+        page_size = int(request.GET.get('page_size', PAGE_SIZE_PADRAO))
     except ValueError:
         page_num = 1
-        page_size = 20
+        page_size = PAGE_SIZE_PADRAO
+    # page_size=0 causava ZeroDivisionError (500) e valores enormes carregavam a tabela inteira.
+    page_num = max(page_num, 1)
+    page_size = min(max(page_size, 1), PAGE_SIZE_MAXIMO)
         
     paginator = Paginator(logs, page_size)
     page_obj = paginator.get_page(page_num)

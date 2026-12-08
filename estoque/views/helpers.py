@@ -29,6 +29,34 @@ def data_iso(value, nome_campo):
         raise ValidationError(f'{nome_campo} inválida. Use o formato AAAA-MM-DD.')
 
 
+PREFIXOS_DE_FORMULA = ('=', '+', '-', '@', '\t', '\r')
+
+
+def texto_seguro_csv(valor):
+    """Evita injeção de fórmula em CSV: o Excel executa células que começam com = + - @.
+
+    Só mexe em texto livre (nomes, descrições). Números não passam por aqui.
+    """
+    if isinstance(valor, str) and valor.startswith(PREFIXOS_DE_FORMULA):
+        return "'" + valor
+    return valor
+
+
+def neutralizar_formulas(ws, colunas, linha_inicial=1, linha_final=None):
+    """Marca como texto as células das colunas dadas que o openpyxl trataria como fórmula.
+
+    O openpyxl transforma qualquer string iniciada por "=" em fórmula. Em colunas de texto
+    livre (descrição, fornecedor...) isso deixa um nome como ``=HYPERLINK(...)`` executar
+    ao abrir a planilha. Forçar o tipo para texto mantém o valor exibido intacto.
+    """
+    linha_final = linha_final or ws.max_row
+    for linha in range(linha_inicial, linha_final + 1):
+        for coluna in colunas:
+            celula = ws.cell(row=linha, column=coluna)
+            if celula.data_type == 'f':
+                celula.data_type = 's'
+
+
 PERFIS_NEGOCIO = {
     'Admin': 'Administrador',
     'Gestor': 'Gestor de estoque',
