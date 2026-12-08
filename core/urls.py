@@ -29,7 +29,7 @@ urlpatterns = [
     path('', spa_view, name='spa_root'),
     re_path(r'^app(?:/.*)?$', spa_view, name='spa'),
     re_path(
-        r'^(?:produtos|movimentacoes|ordens|notas-fiscais|fornecedores|categorias|relatorios|fechamentos|logs|usuarios|notificacoes|reposicao)(?:/.*)?$',
+        r'^(?:produtos|movimentacoes|ordens|notas-fiscais|fornecedores|categorias|relatorios|fechamentos|logs|usuarios|notificacoes|reposicao|consumo-material)(?:/.*)?$',
         spa_view,
         name='spa_routes',
     ),

@@ -60,11 +60,19 @@ def quantidade_sugerida(produto, fator=None):
     falta = (minimo * fator) - produto.quantidade_base
     if falta <= 0:
         return Decimal('0.00'), ''
+    return arredondar_para_embalagem(produto, falta)
+
+
+def arredondar_para_embalagem(produto, quantidade):
+    """Arredonda para cima até a embalagem fechada (rolo/vidro), se o produto tiver uma.
+
+    Retorna ``(quantidade, texto_embalagens)``.
+    """
     multiplo, rotulo = _multiplo_embalagem(produto)
     if multiplo:
-        n = (falta / multiplo).to_integral_value(rounding=ROUND_CEILING)
+        n = (quantidade / multiplo).to_integral_value(rounding=ROUND_CEILING)
         return (n * multiplo).quantize(CENTAVO), f'{n} {rotulo}'
-    return falta.quantize(CENTAVO, rounding=ROUND_CEILING), ''
+    return quantidade.quantize(CENTAVO, rounding=ROUND_CEILING), ''
 
 
 def produtos_para_repor():

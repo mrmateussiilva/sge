@@ -1,0 +1,128 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ConsumoMaterialPage } from './ConsumoMaterialPage'
+
+const get = vi.fn()
+
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/client')>()),
+  api: { get: (...a: unknown[]) => get(...a) },
+}))
+
+const item = (over: Record<string, unknown>) => ({
+  produto_id: 1,
+  descricao: 'Papel Sublimático',
+  categoria: 'Papéis',
+  unidade: 'm',
+  saldo: 100,
+  consumo: { '1': 90, '6': 300, '12': 500 },
+  media_diaria: 3,
+  cobertura_dias: 33.3,
+  em_ordem: 0,
+  comprar: 0,
+  embalagens: '',
+  status: 'ok',
+  ...over,
+})
+
+const RESPOSTA = {
+  ok: true,
+  gerado_em: '2026-12-08T12:00:00Z',
+  dados_desde: '2026-07-02',
+  janela_dias: 90,
+  historico_curto: false,
+  dias_cobertura: 30,
+  periodos: [
+    { meses: 1, completo: true },
+    { meses: 6, completo: false },
+    { meses: 12, completo: false },
+  ],
+  totais: [
+    { unidade: 'm', consumo: { '1': 90, '6': 300, '12': 500 } },
+    { unidade: 'L', consumo: { '1': 0, '6': 12, '12': 12 } },
+  ],
+  resumo: { urgentes: 1, a_comprar: 2 },
+  produtos: [
+    item({ produto_id: 2, descricao: 'Tinta Cyan', categoria: '', unidade: 'L', saldo: 2, status: 'urgente',
+      cobertura_dias: 4, comprar: 10, embalagens: '10 vidro(s)', consumo: { '1': 0, '6': 12, '12': 12 } }),
+    item({ produto_id: 3, descricao: 'Tecido Oxford', status: 'comprar', cobertura_dias: 20, comprar: 50,
+      embalagens: '1 rolo(s)' }),
+    item({}),
+  ],
+}
+
+function renderizar() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ConsumoMaterialPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  get.mockResolvedValue(RESPOSTA)
+})
+
+describe('ConsumoMaterialPage', () => {
+  it('mostra o consumo total por unidade nos três períodos', async () => {
+    renderizar()
+    expect((await screen.findAllByText('90 m')).length).toBeGreaterThan(0)
+    expect(screen.getByText('Último mês')).toBeInTheDocument()
+    expect(screen.getByText('Últimos 6 meses')).toBeInTheDocument()
+    expect(screen.getByText('Últimos 12 meses')).toBeInTheDocument()
+    expect(screen.getAllByText('300 m').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('500 m').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('12 L').length).toBeGreaterThan(0)
+  })
+
+  it('avisa quando o histórico não cobre os 6 e 12 meses', async () => {
+    renderizar()
+    const aviso = await screen.findByRole('note')
+    expect(aviso).toHaveTextContent('02/07/2026')
+    expect(aviso).toHaveTextContent('6 meses e 12 meses')
+  })
+
+  it('lista os materiais com a quantidade a comprar e embalagens', async () => {
+    renderizar()
+    expect((await screen.findAllByText('Tinta Cyan')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('10 L').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('10 vidro(s)').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('50 m').length).toBeGreaterThan(0)
+  })
+
+  it('filtra só o que precisa comprar', async () => {
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    expect(screen.getAllByText('Papel Sublimático').length).toBeGreaterThan(0)
+    await userEvent.click(screen.getByLabelText('Só o que precisa comprar'))
+    expect(screen.queryByText('Papel Sublimático')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Tecido Oxford').length).toBeGreaterThan(0)
+  })
+
+  it('busca por nome', async () => {
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    await userEvent.type(screen.getByLabelText('Buscar material'), 'oxford')
+    expect(screen.queryByText('Tinta Cyan')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Tecido Oxford').length).toBeGreaterThan(0)
+  })
+
+  it('mostra estado vazio sem saídas', async () => {
+    get.mockResolvedValue({ ...RESPOSTA, produtos: [], totais: [], resumo: { urgentes: 0, a_comprar: 0 } })
+    renderizar()
+    expect(await screen.findByText('Nenhuma saída registrada nos últimos 12 meses')).toBeInTheDocument()
+  })
+
+  it('mostra erro com opção de tentar de novo', async () => {
+    get.mockRejectedValue(new Error('falhou'))
+    renderizar()
+    expect(await screen.findByRole('button', { name: /tentar/i })).toBeInTheDocument()
+  })
+})

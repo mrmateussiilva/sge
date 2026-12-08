@@ -196,6 +196,7 @@ def registrar_ajuste_saldo(produto, usuario, nova_quantidade, observacao):
         produto=produto,
         usuario=usuario,
         tipo='ENTRADA' if diferenca > 0 else 'SAIDA',
+        motivo='AJUSTE',  # ajuste de saldo não é consumo de material
         quantidade=abs(diferenca),
         observacao=observacao,
     )

@@ -455,3 +455,33 @@ export interface ConsumoRecebido {
   criado_em_formatado: string
   itens: { produto_id: number; produto: string; quantidade: number; quantidade_formatada: string }[]
 }
+
+export type StatusConsumo = 'urgente' | 'comprar' | 'ok'
+
+export interface ConsumoMaterialItem {
+  produto_id: number
+  descricao: string
+  categoria: string
+  unidade: string
+  saldo: number
+  consumo: Record<'1' | '6' | '12', number>
+  media_diaria: number
+  cobertura_dias: number | null
+  em_ordem: number
+  comprar: number
+  embalagens: string
+  status: StatusConsumo
+}
+
+export interface ConsumoMaterialResponse {
+  ok: boolean
+  gerado_em: string
+  dados_desde: string | null
+  janela_dias: number
+  historico_curto: boolean
+  dias_cobertura: number
+  periodos: Array<{ meses: 1 | 6 | 12; completo: boolean }>
+  totais: Array<{ unidade: string; consumo: Record<'1' | '6' | '12', number> }>
+  produtos: ConsumoMaterialItem[]
+  resumo: { urgentes: number; a_comprar: number }
+}
