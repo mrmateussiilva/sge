@@ -48,6 +48,10 @@ const COLUNAS_SUGESTAO: Column<SugestaoItem>[] = [
         {item.embalagens && (
           <span className="block text-xs font-normal text-muted-foreground">{item.embalagens}</span>
         )}
+        <span className="block text-xs font-normal text-muted-foreground">
+          {item.motivo === 'consumo' ? 'Pelo consumo dos últimos dias' : 'Pelo estoque mínimo'}
+          {item.motivo === 'consumo' && item.confianca === 'baixa' && ' (poucos dados)'}
+        </span>
       </>
     ),
   },

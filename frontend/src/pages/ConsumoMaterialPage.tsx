@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ClipboardCopy, PackageCheck, ShoppingCart, TrendingDown } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/api/client'
+import { api, getErrorMessage } from '@/api/client'
 import { QueryError } from '@/components/common/QueryError'
 import { EmptyState, TableSkeleton } from '@/components/common/QueryStates'
 import { Badge } from '@/components/ui/badge'
@@ -12,10 +12,12 @@ import { Button } from '@/components/ui/button'
 import { Pagination } from '@/components/ui/pagination'
 import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { useSearchInput } from '@/hooks/useSearchInput'
+import { useTableState } from '@/hooks/useTableState'
 import type { SortDirection } from '@/components/ui/table'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { SearchInput } from '@/components/ui/search-input'
-import type { ConsumoMaterialItem, ConsumoMaterialResponse, StatusConsumo } from '@/types'
+import type { ConfiancaConsumo, ConsumoMaterialItem, ConsumoMaterialResponse, StatusConsumo } from '@/types'
 
 const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 
@@ -83,6 +85,70 @@ function Cobertura({ item, alvo }: { item: ConsumoMaterialItem; alvo: number }) 
   )
 }
 
+const ROTULO_CONFIANCA: Record<ConfiancaConsumo, string> = {
+  alta: 'Previsão confiável',
+  media: 'Previsão razoável',
+  baixa: 'Poucos dados',
+}
+
+/** Avisos da previsão: histórico curto e consumo recente fora do padrão. */
+function Avisos({ item }: { item: ConsumoMaterialItem }) {
+  if (item.confianca !== 'baixa' && !item.divergencia) return null
+  return (
+    <span className="mt-1 flex flex-wrap gap-1 font-normal">
+      {item.confianca === 'baixa' && (
+        <Badge variant="outline" title="Pouco histórico de saídas: a sugestão pode estar imprecisa.">
+          {ROTULO_CONFIANCA.baixa}
+        </Badge>
+      )}
+      {item.divergencia === 'alta' && (
+        <Badge variant="warning" title="O consumo dos últimos 30 dias está bem acima do restante do período.">
+          Consumo em alta
+        </Badge>
+      )}
+      {item.divergencia === 'queda' && (
+        <Badge variant="outline" title="Não houve saídas nos últimos 30 dias, mas havia antes.">
+          Parou de sair
+        </Badge>
+      )}
+    </span>
+  )
+}
+
+/** Mínimo atual x sugerido (consumo no prazo de entrega + segurança), com botão para aplicar. */
+function MinimoSugerido({
+  item,
+  onAplicar,
+  aplicando,
+}: {
+  item: ConsumoMaterialItem
+  onAplicar: (i: ConsumoMaterialItem) => void
+  aplicando: boolean
+}) {
+  if (item.minimo_sugerido === null) return <span className="text-muted-foreground">—</span>
+  const igual = item.minimo !== null && Math.abs(item.minimo - item.minimo_sugerido) < 0.01
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <span className="text-xs text-muted-foreground">
+        atual {item.minimo === null ? 'não definido' : qtd(item.minimo, item.unidade)}
+      </span>
+      <span className="font-semibold">{qtd(item.minimo_sugerido, item.unidade)}</span>
+      {!igual && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 px-2 text-xs"
+          disabled={aplicando}
+          onClick={() => onAplicar(item)}
+          aria-label={`Aplicar mínimo sugerido de ${item.descricao}`}
+        >
+          Aplicar
+        </Button>
+      )}
+    </div>
+  )
+}
+
 function textoCompra(item: ConsumoMaterialItem) {
   const base = `${item.descricao}: ${qtd(item.comprar, item.unidade)}`
   return (item.embalagens ? `${base} (${item.embalagens})` : base).replace(/\u00a0/g, ' ')
@@ -104,6 +170,8 @@ function valorOrdenavel(i: ConsumoMaterialItem, chave: string): string | number 
       return i.media_diaria
     case 'cobertura':
       return i.cobertura_dias ?? Number.POSITIVE_INFINITY
+    case 'minimo':
+      return i.minimo_sugerido ?? -1
     case 'comprar':
       return i.comprar
     default:
@@ -111,7 +179,11 @@ function valorOrdenavel(i: ConsumoMaterialItem, chave: string): string | number 
   }
 }
 
-function colunas(alvo: number): Column<ConsumoMaterialItem>[] {
+function colunas(
+  alvo: number,
+  aplicar: (i: ConsumoMaterialItem) => void,
+  aplicando: boolean,
+): Column<ConsumoMaterialItem>[] {
   return [
     {
       key: 'produto',
@@ -120,10 +192,13 @@ function colunas(alvo: number): Column<ConsumoMaterialItem>[] {
       mobile: 'primary',
       className: 'font-medium text-foreground',
       cell: (i) => (
-        <Link to={`/produtos/${i.produto_id}`} className="hover:text-primary transition-colors">
-          {i.descricao}
-          {i.categoria && <span className="block text-xs font-normal text-muted-foreground">{i.categoria}</span>}
-        </Link>
+        <>
+          <Link to={`/produtos/${i.produto_id}`} className="hover:text-primary transition-colors">
+            {i.descricao}
+            {i.categoria && <span className="block text-xs font-normal text-muted-foreground">{i.categoria}</span>}
+          </Link>
+          <Avisos item={i} />
+        </>
       ),
     },
     {
@@ -168,6 +243,15 @@ function colunas(alvo: number): Column<ConsumoMaterialItem>[] {
       nowrap: true,
       mobileCell: (i) => diasTexto(i.cobertura_dias),
       cell: (i) => <Cobertura item={i} alvo={alvo} />,
+    },
+    {
+      key: 'minimo',
+      header: 'Mínimo sugerido',
+      sortKey: 'minimo',
+      numeric: true,
+      nowrap: true,
+      mobile: 'hidden',
+      cell: (i) => <MinimoSugerido item={i} onAplicar={aplicar} aplicando={aplicando} />,
     },
     {
       key: 'comprar',
@@ -217,6 +301,7 @@ function CartaoCompra({ item }: { item: ConsumoMaterialItem }) {
         <p className="text-2xl font-bold tabular-nums leading-tight">{qtd(item.comprar, item.unidade)}</p>
         {item.embalagens && <p className="text-xs text-muted-foreground">{item.embalagens}</p>}
       </div>
+      <Avisos item={item} />
       <dl className="grid grid-cols-2 gap-2 border-t pt-2 text-xs">
         <div>
           <dt className="text-muted-foreground">Saldo</dt>
@@ -236,12 +321,29 @@ function CartaoCompra({ item }: { item: ConsumoMaterialItem }) {
 }
 
 export function ConsumoMaterialPage() {
-  const [busca, setBusca] = useState('')
-  const [filtro, setFiltro] = useState<FiltroStatus>('todos')
-  const [categoria, setCategoria] = useState('')
-  const [pagina, setPagina] = useState(1)
-  const [ordem, setOrdem] = useState<{ chave: string; direcao: SortDirection } | null>(null)
+  const queryClient = useQueryClient()
+  const { page: pagina, sort, direction, setPage: setPagina, update, searchParams } = useTableState()
+  const busca = useSearchInput(searchParams.get('busca') || '', (valor) => update({ busca: valor }))
+  const situacao = searchParams.get('situacao')
+  const filtro: FiltroStatus = situacao === 'urgente' || situacao === 'comprar' || situacao === 'ok' ? situacao : 'todos'
+  const categoria = searchParams.get('categoria') || ''
+  const ordem: { chave: string; direcao: SortDirection } | null = sort ? { chave: sort, direcao: direction } : null
   const [verTodosCards, setVerTodosCards] = useState(false)
+
+  const aplicarMinimo = useMutation({
+    mutationFn: (i: ConsumoMaterialItem) => api.post(`/api/v1/produtos/${i.produto_id}/aplicar-minimo-sugerido/`),
+    onSuccess: () => {
+      toast.success('Mínimo atualizado!')
+      queryClient.invalidateQueries({ queryKey: ['consumo-material'] })
+      queryClient.invalidateQueries({ queryKey: ['produtos'] })
+    },
+    onError: (err: unknown) => toast.error(getErrorMessage(err, 'Não foi possível aplicar o mínimo.')),
+  })
+  const aplicar = (i: ConsumoMaterialItem) => {
+    if (window.confirm(`Definir o estoque mínimo de "${i.descricao}" como ${qtd(i.minimo_sugerido ?? 0, i.unidade)}?`)) {
+      aplicarMinimo.mutate(i)
+    }
+  }
 
   const consulta = useQuery({
     queryKey: ['consumo-material'],
@@ -258,7 +360,7 @@ export function ConsumoMaterialPage() {
   const paraComprar = useMemo(() => (dados?.produtos ?? []).filter((i) => i.comprar > 0), [dados])
 
   const linhas = useMemo(() => {
-    const termo = busca.trim().toLowerCase()
+    const termo = busca.value.trim().toLowerCase()
     const filtradas = (dados?.produtos ?? []).filter(
       (i) =>
         (filtro === 'todos' || i.status === filtro) &&
@@ -272,7 +374,7 @@ export function ConsumoMaterialPage() {
       const vb = valorOrdenavel(b, ordem.chave)
       return (va < vb ? -1 : va > vb ? 1 : 0) * fator
     })
-  }, [dados, busca, filtro, categoria, ordem])
+  }, [dados, busca.value, filtro, categoria, ordem])
 
   const totalPaginas = Math.max(1, Math.ceil(linhas.length / POR_PAGINA))
   const paginaAtual = Math.min(pagina, totalPaginas)
@@ -282,14 +384,9 @@ export function ConsumoMaterialPage() {
   const incompleto = (meses: number) => periodosIncompletos.some((p) => p.meses === meses)
 
   const alternarOrdem = (chave: string) => {
-    setPagina(1)
-    setOrdem((atual) =>
-      atual?.chave !== chave
-        ? { chave, direcao: chave === 'produto' ? 'asc' : 'desc' }
-        : atual.direcao === 'desc'
-          ? { chave, direcao: 'asc' }
-          : null,
-    )
+    if (ordem?.chave !== chave) update({ sort: chave, direction: chave === 'produto' ? 'asc' : 'desc' })
+    else if (ordem.direcao === 'desc') update({ sort: chave, direction: 'asc' })
+    else update({ sort: null, direction: null })
   }
 
   const copiarLista = async () => {
@@ -423,10 +520,7 @@ export function ConsumoMaterialPage() {
                 size="sm"
                 variant={filtro === f.valor ? 'default' : 'outline'}
                 aria-pressed={filtro === f.valor}
-                onClick={() => {
-                  setFiltro(f.valor)
-                  setPagina(1)
-                }}
+                onClick={() => update({ situacao: f.valor === 'todos' ? null : f.valor })}
                 className="h-8 gap-1.5"
               >
                 {f.rotulo}
@@ -438,21 +532,15 @@ export function ConsumoMaterialPage() {
             <SearchInput
               aria-label="Buscar material"
               placeholder="Buscar material ou categoria"
-              value={busca}
-              onChange={(e) => {
-                setBusca(e.target.value)
-                setPagina(1)
-              }}
+              value={busca.value}
+              onChange={(e) => busca.onChange(e.target.value)}
               wrapperClassName="sm:w-64"
             />
             {categorias.length > 1 && (
               <Select
                 aria-label="Filtrar por categoria"
                 value={categoria}
-                onChange={(e) => {
-                  setCategoria(e.target.value)
-                  setPagina(1)
-                }}
+                onChange={(e) => update({ categoria: e.target.value })}
                 wrapperClassName="sm:w-48"
               >
                 <option value="">Todas as categorias</option>
@@ -487,7 +575,7 @@ export function ConsumoMaterialPage() {
             ) : (
               <DataTable
                 ariaLabel="Consumo de material por produto"
-                columns={colunas(alvo)}
+                columns={colunas(alvo, aplicar, aplicarMinimo.isPending)}
                 rows={visiveis}
                 rowKey={(i) => i.produto_id}
                 sort={ordem?.chave}

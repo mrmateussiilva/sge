@@ -6,10 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConsumoMaterialPage } from './ConsumoMaterialPage'
 
 const get = vi.fn()
+const post = vi.fn()
 
 vi.mock('@/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/client')>()),
-  api: { get: (...a: unknown[]) => get(...a) },
+  api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }))
 
 const item = (over: Record<string, unknown>) => ({
@@ -25,6 +26,11 @@ const item = (over: Record<string, unknown>) => ({
   comprar: 0,
   embalagens: '',
   status: 'ok',
+  confianca: 'alta',
+  divergencia: '',
+  prazo_dias: 7,
+  minimo: 10,
+  minimo_sugerido: 10,
   ...over,
 })
 
@@ -47,6 +53,7 @@ const RESPOSTA = {
   resumo: { urgentes: 1, a_comprar: 2 },
   produtos: [
     item({ produto_id: 2, descricao: 'Tinta Cyan', categoria: '', unidade: 'L', saldo: 2, status: 'urgente',
+      confianca: 'baixa', divergencia: 'alta', minimo: 5, minimo_sugerido: 20,
       cobertura_dias: 4, comprar: 10, embalagens: '10 vidro(s)', consumo: { '1': 0, '6': 12, '12': 12 } }),
     item({ produto_id: 3, descricao: 'Tecido Oxford', status: 'comprar', cobertura_dias: 20, comprar: 50,
       embalagens: '1 rolo(s)' }),
@@ -162,5 +169,29 @@ describe('ConsumoMaterialPage', () => {
     get.mockRejectedValue(new Error('falhou'))
     renderizar()
     expect(await screen.findByRole('button', { name: /tentar/i })).toBeInTheDocument()
+  })
+
+  it('sinaliza pouco histórico e consumo em alta', async () => {
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    expect(screen.getAllByText('Poucos dados').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Consumo em alta').length).toBeGreaterThan(0)
+  })
+
+  it('aplica o mínimo sugerido depois de confirmar', async () => {
+    post.mockResolvedValue({ ok: true, minimo: 20 })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar mínimo sugerido de Tinta Cyan' }))
+    expect(post).toHaveBeenCalledWith('/api/v1/produtos/2/aplicar-minimo-sugerido/')
+  })
+
+  it('não aplica o mínimo se o usuário cancelar', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar mínimo sugerido de Tinta Cyan' }))
+    expect(post).not.toHaveBeenCalled()
   })
 })

@@ -29,6 +29,7 @@ export function FornecedorFormModal({
   const [email, setEmail] = useState('')
   const [telefone, setTelefone] = useState('')
   const [observacao, setObservacao] = useState('')
+  const [prazo, setPrazo] = useState('7')
   const [erro, setErro] = useState<string | null>(null)
 
   useEffect(() => {
@@ -38,12 +39,14 @@ export function FornecedorFormModal({
       setEmail(fornecedor.email || '')
       setTelefone(fornecedor.telefone || '')
       setObservacao(fornecedor.observacao || '')
+      setPrazo(String(fornecedor.prazo_entrega_dias ?? 7))
     } else {
       setNome('')
       setCnpj('')
       setEmail('')
       setTelefone('')
       setObservacao('')
+      setPrazo('7')
     }
     setErro(null)
   }, [fornecedor, isOpen])
@@ -59,6 +62,7 @@ export function FornecedorFormModal({
         email: email.trim(),
         telefone: telefone.trim(),
         observacao: observacao.trim(),
+        prazo_entrega_dias: Number(prazo) || 0,
       })
     },
     onSuccess: (res) => {
@@ -166,6 +170,21 @@ export function FornecedorFormModal({
             )}
           </FormField>
         </div>
+
+        {/* Prazo de entrega */}
+        <FormField
+          label="Prazo de entrega (dias)"
+          hint="Define a urgência: o material é urgente quando acaba antes da entrega chegar."
+        >
+          {(campo) => (
+            <Input {...campo}
+              inputMode="numeric"
+              value={prazo}
+              onChange={(e) => setPrazo(e.target.value.replace(/\D/g, '').slice(0, 3))}
+              className="sm:w-32"
+            />
+          )}
+        </FormField>
 
         {/* Observações */}
         <FormField label={<>Observações Comerciais <span className="text-xs text-muted-foreground font-normal">(Condições, chave PIX, etc)</span></>}>

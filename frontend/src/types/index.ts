@@ -134,6 +134,7 @@ export interface FornecedorItem {
   email: string
   telefone: string
   observacao: string
+  prazo_entrega_dias: number
   total_produtos: number
 }
 
@@ -436,6 +437,8 @@ export interface SugestaoItem {
   minimo: number
   quantidade_sugerida: number
   embalagens: string
+  motivo?: 'consumo' | 'minimo'
+  confianca?: '' | 'alta' | 'media' | 'baixa'
   preco_unitario: number
   total: number
 }
@@ -457,6 +460,7 @@ export interface ConsumoRecebido {
 }
 
 export type StatusConsumo = 'urgente' | 'comprar' | 'ok'
+export type ConfiancaConsumo = 'alta' | 'media' | 'baixa'
 
 export interface ConsumoMaterialItem {
   produto_id: number
@@ -471,6 +475,11 @@ export interface ConsumoMaterialItem {
   comprar: number
   embalagens: string
   status: StatusConsumo
+  confianca: ConfiancaConsumo
+  divergencia: '' | 'alta' | 'queda'
+  prazo_dias: number
+  minimo: number | null
+  minimo_sugerido: number | null
 }
 
 export interface ConsumoMaterialResponse {
