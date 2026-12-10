@@ -106,7 +106,8 @@ def calcular(agora=None):
     )
     por_produto = {linha['produto_id']: linha for linha in linhas}
 
-    from .previsao_consumo import prever_todos  # import tardio: previsao_consumo importa este módulo
+    from .previsao_consumo import prever, prever_todos  # import tardio: previsao_consumo importa este módulo
+    hoje = timezone.localtime(agora).date()
     previsoes = prever_todos(janela, agora, produto_ids=list(por_produto))
 
     em_ordem = {
@@ -124,7 +125,8 @@ def calcular(agora=None):
     for produto in Produto.objects.filter(pk__in=por_produto).select_related('categoria', 'fornecedor'):
         linha = por_produto[produto.pk]
         consumo = {m: Decimal(str(linha[f'm{m}'] or 0)).quantize(ZERO) for m in PERIODOS_MESES}
-        previsao = previsoes[produto.pk]
+        # Consumo só fora da janela de previsão (entre ~90 dias e 12 meses atrás): sem previsão, média zero.
+        previsao = previsoes.get(produto.pk) or prever({}, janela, hoje)
         media = previsao.media_diaria
         prazo = produto.fornecedor.prazo_entrega_dias if produto.fornecedor else DIAS_URGENTE
         pedido = Decimal(str(em_ordem.get(produto.pk, 0))).quantize(ZERO)

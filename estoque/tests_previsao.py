@@ -222,3 +222,18 @@ class FornecedorPrazoApiTests(TestCase):
         self.assertEqual(Fornecedor.objects.get(nome='ACME').prazo_entrega_dias, 12)
         itens = self.client.get(reverse('api_v1:fornecedores_lista')).json()['itens']
         self.assertEqual(itens[0]['prazo_entrega_dias'], 12)
+
+
+class ConsumoAntigoTests(TestCase):
+    def test_produto_so_com_consumo_fora_da_janela_de_90_dias_nao_quebra(self):
+        """Regressão (500 em produção): consumo só entre 90 dias e 12 meses atrás não tem previsão."""
+        from .services.consumo_material import calcular
+        from .tests_consumo_material import entrada_antiga, saida
+
+        p = Produto.objects.create(descricao='Antigo', tipo_produto='PAPEL', quantidade_base=Decimal('10'))
+        entrada_antiga(p, 300)
+        saida(p, '5', 200)
+        item = next(i for i in calcular()['produtos'] if i.produto.pk == p.pk)
+        self.assertEqual(item.media_diaria, Decimal('0.000'))
+        self.assertEqual(item.consumo[12], Decimal('5.00'))
+        self.assertIsNone(item.cobertura_dias)
