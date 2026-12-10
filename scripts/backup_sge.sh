@@ -9,7 +9,7 @@ umask 077
 
 PROJECT_DIR="${SGE_PROJECT_DIR:-$(pwd)}"
 BACKUP_DIR="${SGE_BACKUP_DIR:-/var/backups/sge}"
-SERVICE="${SGE_SERVICE:-sge}"
+SERVICE="${SGE_SERVICE:-worker}"
 DB_PATH="${SGE_DB_PATH:-/app/data/db.sqlite3}"
 DAILY_RETENTION_DAYS="${SGE_DAILY_RETENTION_DAYS:-30}"
 HOURLY_RETENTION_DAYS="${SGE_HOURLY_RETENTION_DAYS:-7}"
@@ -32,6 +32,15 @@ require_command docker
 require_command gzip
 require_command sha256sum
 require_command flock
+
+# Com o deploy blue/green o banco é acessado pelo "worker" (sempre ativo). Instalações antigas
+# têm SGE_SERVICE=sge em /etc/sge/backup.env: usa o primeiro serviço que estiver rodando.
+for candidato in "$SERVICE" worker web-blue web-green sge; do
+    if [[ -n "$(docker compose ps --status running -q "$candidato" 2>/dev/null)" ]]; then
+        SERVICE="$candidato"
+        break
+    fi
+done
 
 mkdir -p "$BACKUP_DIR/hourly" "$BACKUP_DIR/daily" "$BACKUP_DIR/monthly"
 

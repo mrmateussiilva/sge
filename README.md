@@ -134,7 +134,7 @@ npm run build
 
 ## 🏷️ Lançamento de Versão
 
-> ⚠️ **Todo push na `main` dispara o deploy na VPS** (`.github/workflows/deploy.yml`: backup, `git pull`, `docker compose up -d --build` e health check). Só envie para a `main` o que já foi validado, de preferência via Pull Request (o CI roda testes Django, Vitest, build e `makemigrations --check`).
+> ⚠️ **Todo push na `main` vira deploy na VPS** quando o CI passa (`.github/workflows/deploy.yml`: backup, `git merge --ff-only` no commit validado e `scripts/deploy_bluegreen.sh`). O deploy é *blue/green*: a versão nova sobe ao lado da antiga e o tráfego só troca depois do health check, sem indisponibilidade. Se o ambiente `production` do GitHub tiver *Required reviewers*, o job espera aprovação manual. Migrations precisam ser retrocompatíveis com a versão anterior.
 
 Convenção de versionamento: [SemVer](https://semver.org/lang/pt-BR/) (`MAJOR.MINOR.PATCH`), com tags anotadas `vX.Y.Z`.
 
@@ -148,7 +148,7 @@ Convenção de versionamento: [SemVer](https://semver.org/lang/pt-BR/) (`MAJOR.M
    ```bash
    git tag -a vX.Y.Z -m "Release vX.Y.Z: resumo das mudanças"
    ```
-5. **Publicar** (dispara o deploy): `git push origin main && git push origin vX.Y.Z`
+5. **Publicar** (o deploy roda sozinho depois do CI): `git push origin main && git push origin vX.Y.Z`
 6. **Conferir** o deploy no GitHub Actions e `GET /health/` (retorna `{"ok": true, "version": "X.Y.Z"}`).
 
 Antes do primeiro deploy de uma versão que exija novas variáveis de ambiente, atualize o `.env` da VPS (ver `.env.example`). Desde a v1.16.0 `OMIE_ENCRYPTION_KEY` é obrigatória em produção (gere com o comando indicado no `.env.example`).

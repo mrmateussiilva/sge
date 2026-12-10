@@ -9,7 +9,17 @@ set -o pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_PATH="${PROJECT_PATH:-$(cd -- "$SCRIPT_DIR/.." && pwd)}"
 PUBLIC_URL="${1:-${PUBLIC_URL:-https://sge.finderbit.com.br}}"
-SERVICE="${2:-${COMPOSE_SERVICE:-sge}}"
+SERVICE="${2:-${COMPOSE_SERVICE:-}}"
+if [[ -z "$SERVICE" ]]; then
+    # Blue/green: usa a cor que estiver ativa (instalações antigas: "sge").
+    SERVICE=sge
+    for candidato in web-blue web-green sge; do
+        if [[ -n "$(cd "$PROJECT_PATH" && docker compose ps --status running -q "$candidato" 2>/dev/null)" ]]; then
+            SERVICE="$candidato"
+            break
+        fi
+    done
+fi
 PUBLIC_URL="${PUBLIC_URL%/}"
 PUBLIC_HOST="${PUBLIC_HOST:-$(printf '%s\n' "$PUBLIC_URL" | sed -E 's#^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:]+).*#\1#')}"
 LOCAL_CURL_HEADERS=(-H "Host: $PUBLIC_HOST" -H 'X-Forwarded-Proto: https')

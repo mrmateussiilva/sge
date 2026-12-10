@@ -3,13 +3,13 @@
 # Pré-requisitos na VPS:
 #   1. DNS de sge.finderbit.com.br apontando para o IP da VPS
 #   2. Rede Docker criada: docker network create caddy_net
-#   3. Container sge rodando nessa rede (via docker compose up -d)
+#   3. Proxy do deploy blue/green rodando (docker compose up -d proxy; porta 127.0.0.1:8000)
 #
 # Se o Caddy estiver em Docker, conecte-o à mesma rede:
 #   docker network connect caddy_net <container-id-do-caddy>
 #
 # Se o Caddy estiver instalado diretamente no host, substitua
-#   "sge:8000" por "localhost:8000"  e exponha a porta no compose.
+#   "sge:8000" por "localhost:8000" (o serviço "proxy" do compose já expõe essa porta).
 
 sge.finderbit.com.br {
     # Proxy reverso para o container Django

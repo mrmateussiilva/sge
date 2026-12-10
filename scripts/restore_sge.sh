@@ -16,7 +16,11 @@ if [[ -r /etc/sge/backup.env ]]; then
 fi
 
 PROJECT_DIR="${SGE_PROJECT_DIR:-$(pwd)}"
-SERVICE="${SGE_SERVICE:-sge}"
+SERVICE="${SGE_SERVICE:-worker}"
+# Serviços que acessam o banco (blue/green + worker; "sge" nas instalações antigas).
+TODOS_SERVICOS=(web-blue web-green worker sge)
+PARADOS=()
+SGE_SERVICE_PREFERIDO="${SGE_SERVICE:-worker}"
 DB_PATH="${SGE_DB_PATH:-/app/data/db.sqlite3}"
 ARCHIVE="${1:-}"
 BACKUP_SCRIPT="${SGE_BACKUP_SCRIPT:-$(dirname "${BASH_SOURCE[0]}")/backup_sge.sh}"
@@ -71,17 +75,28 @@ printf '[INFO] O backup pré-restauração já foi criado em %s.\n' "${SGE_BACKU
 # O backup prévio mantém a reversão possível caso a cópia escolhida esteja incorreta.
 SERVICE_STOPPED=0
 restore_cleanup() {
-    if [[ "$SERVICE_STOPPED" -eq 1 ]]; then
-        docker compose start "$SERVICE" >/dev/null 2>&1 || true
+    if [[ "$SERVICE_STOPPED" -eq 1 && "${#PARADOS[@]}" -gt 0 ]]; then
+        docker compose start "${PARADOS[@]}" >/dev/null 2>&1 || true
     fi
     rm -rf "$TEMP_DIR"
 }
 trap restore_cleanup EXIT
 
-docker compose stop "$SERVICE"
+for candidato in "${TODOS_SERVICOS[@]}"; do
+    if [[ -n "$(docker compose ps --status running -q "$candidato" 2>/dev/null)" ]]; then
+        PARADOS+=("$candidato")
+    fi
+done
+[[ "${#PARADOS[@]}" -gt 0 ]] || die 'Nenhum serviço do SGE está rodando.'
+SERVICE="${PARADOS[0]}"
+for candidato in "${PARADOS[@]}"; do
+    [[ "$candidato" == "$SGE_SERVICE_PREFERIDO" ]] && SERVICE="$candidato"
+done
+
+docker compose stop "${PARADOS[@]}"
 SERVICE_STOPPED=1
 docker compose cp "$RESTORE_DB" "$SERVICE:$DB_PATH"
-docker compose start "$SERVICE"
+docker compose start "${PARADOS[@]}"
 SERVICE_STOPPED=0
 
 docker compose exec -T "$SERVICE" python - "$DB_PATH" <<'PY'

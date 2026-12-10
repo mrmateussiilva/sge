@@ -1,7 +1,10 @@
 name: Deploy para VPS
 
+# O deploy só roda depois que o CI da `main` termina com sucesso (testes, lint e build).
 on:
-  push:
+  workflow_run:
+    workflows: ["CI (Testes & Linter)"]
+    types: [completed]
     branches: [main]
 
 # Um deploy por vez: um push novo espera o anterior terminar em vez de rodar em paralelo.
@@ -13,8 +16,10 @@ jobs:
   deploy:
     name: Deploy via SSH
     runs-on: ubuntu-latest
-    # Ambiente com aprovação manual (Settings > Environments > production):
-    # o job fica parado até o aprovador liberar em "Review deployments".
+    # Só push na main com CI verde (PRs e CI vermelho não publicam).
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    # Para o deploy ser automático, deixe o ambiente sem "Required reviewers"
+    # (Settings > Environments > production).
     environment: production
 
     steps:
@@ -37,32 +42,12 @@ jobs:
               exit 1
             fi
 
-            echo "==> Atualizando código..."
-            git pull origin main
+            echo "==> Atualizando código para o commit validado pelo CI..."
+            git fetch origin main
+            git merge --ff-only ${{ github.event.workflow_run.head_sha }}
 
             echo "==> Atualizando rotina de backup instalada..."
             sudo -n bash scripts/install_sge_backup.sh "$PWD"
 
-            echo "==> Rebuilding e subindo container..."
-            docker compose up -d --build
-
-            echo "==> Verificando saúde da aplicação..."
-            for tentativa in $(seq 1 30); do
-              # X-Forwarded-Proto evita o redirect HTTPS (SECURE_SSL_REDIRECT) e valida o 200 real
-              if curl --fail --silent --show-error -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/health/; then
-                echo
-                echo "==> Health check OK!"
-                break
-              fi
-              if [ "$tentativa" -eq 30 ]; then
-                echo "==> Health check falhou após 60 segundos."
-                docker compose logs --tail=100 sge || true
-                exit 1
-              fi
-              sleep 2
-            done
-
-            echo "==> Limpando imagens antigas..."
-            docker image prune -f
-
-            echo "==> Deploy concluído!"
+            echo "==> Deploy blue/green (sem indisponibilidade)..."
+            bash scripts/deploy_bluegreen.sh

@@ -41,7 +41,7 @@ Para Docker:
 docker compose up --build
 ```
 
-O container executa migrations, tenta criar o superusuario com variaveis de ambiente, coleta estaticos e sobe Gunicorn via `entrypoint.sh`.
+Os containers `web-*` executam migrations, tentam criar o superusuario com variaveis de ambiente, coletam estaticos e sobem Gunicorn via `entrypoint.sh` (`SGE_ROLE=web`); o `worker` roda os loops de fundo (`SGE_ROLE=worker`). Sem `SGE_ROLE` o entrypoint faz tudo (`all`).
 
 ## Configuracao
 
@@ -179,12 +179,16 @@ O container executa migrations, tenta criar o superusuario com variaveis de ambi
 - Ajuste de inventario nao e consumo: `registrar_ajuste_saldo` grava `motivo='AJUSTE'`; registros antigos sem motivo sao reconhecidos pelo texto da observacao (`PREFIXOS_AJUSTE_LEGADO`). Nao mude esses textos sem atualizar a lista.
 - Sugestao de compra = media por dia (ultimos 90 dias, ou o historico que existir) x 30 dias - saldo - ordens abertas, arredondada para rolo/vidro (`arredondar_para_embalagem`).
 
-## Deploy (aprovacao manual)
+## Deploy (automatico, blue/green)
 
-- Todo push na `main` inicia o workflow "Deploy para VPS", que usa o ambiente `production` do GitHub com **aprovacao manual**: o job fica pausado ate o aprovador clicar em **Review deployments > Approve** (aba Actions). Sem aprovacao, nada vai para a VPS.
-- O ambiente so aceita a branch `main`. Configuracao em Settings > Environments > production (aprovador: o dono do repositorio).
-- Os deploys sao serializados (`concurrency: deploy-producao`): um push novo espera o anterior.
-- Para publicar uma versao: suba a versao (pyproject.toml, core/settings.py, frontend/package.json, package-lock.json, uv.lock), mescle na `main`, aprove o deploy e crie a tag `vX.Y.Z` anotada no commit publicado.
+- O workflow "Deploy para VPS" (`.github/workflows/deploy.yml`) dispara por `workflow_run` quando o CI da `main` termina com **sucesso** (push; PR ou CI vermelho nao publicam). Ele faz backup, `git merge --ff-only` no SHA validado pelo CI e roda `scripts/deploy_bluegreen.sh`.
+- Para o deploy ser realmente automatico, o ambiente `production` (Settings > Environments) nao pode ter **Required reviewers**; se tiver, o job fica pausado ate a aprovacao (Review deployments > Approve).
+- Os deploys sao serializados (`concurrency: deploy-producao`).
+- **Blue/green**: `docker-compose.yml` tem `proxy` (HAProxy em 127.0.0.1:8000, onde o Caddy aponta), `web-blue`/`web-green` (Django+Gunicorn, `SGE_ROLE=web`) e `worker` (backup, lembretes, fila de webhook e Litestream, `SGE_ROLE=worker`). O script constroi a imagem, sobe a cor inativa, espera o healthcheck, atualiza worker e proxy, confere pelo proxy e so entao para a cor antiga. Se a cor nova nao ficar saudavel, ela e parada e a antiga continua no ar.
+- As migrations rodam com a versao antiga ainda atendendo: devem ser **retrocompativeis** (adicionar campo/tabela ok; renomear/remover coluna exige dois deploys).
+- Backup/restore usam o servico `worker` (com fallback para `sge` em instalacoes antigas). Logs: `docker compose logs web-blue web-green worker proxy`.
+- `docker compose up --build` local sobe proxy + blue + green + worker; use `docker compose up --build proxy web-blue worker` para um unico web.
+- Para publicar uma versao: suba a versao (pyproject.toml, core/settings.py, frontend/package.json, package-lock.json, uv.lock), mescle na `main` e crie a tag `vX.Y.Z` anotada no commit publicado.
 
 ## Exportacoes (CSV/XLSX)
 - Texto livre vindo do usuario (descricao, fornecedor, categoria...) nunca vira formula: use `texto_seguro_csv` (CSV) e `neutralizar_formulas` (XLSX) de `estoque/views/helpers.py`; no frontend, `campoCSV` de `frontend/src/lib/csv.ts`.

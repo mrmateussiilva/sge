@@ -35,7 +35,7 @@ if [[ ! -f /etc/sge/backup.env ]]; then
     cat > /etc/sge/backup.env <<EOF
 SGE_PROJECT_DIR=$PROJECT_DIR
 SGE_BACKUP_DIR=/var/backups/sge
-SGE_SERVICE=sge
+SGE_SERVICE=worker
 SGE_DB_PATH=/app/data/db.sqlite3
 SGE_HOURLY_RETENTION_DAYS=7
 SGE_DAILY_RETENTION_DAYS=30

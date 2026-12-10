@@ -1,20 +1,56 @@
+# Deploy blue/green (ver scripts/deploy_bluegreen.sh e docs/DEPLOY.md):
+#   proxy   -> HAProxy em 127.0.0.1:8000 (o Caddy do host continua apontando para lá) que
+#              distribui entre as cores saudáveis; some a cor parada sem derrubar o site.
+#   web-blue / web-green -> Django + Gunicorn (migrations e estáticos); só uma fica ativa
+#              depois de cada deploy, a outra sobe com a versão nova e assume o tráfego.
+#   worker  -> backup, lembretes, fila de webhook e Litestream (um só; não faz parte do tráfego).
+# Todos usam a mesma imagem (sge-app:latest) e o mesmo volume do SQLite.
+
+x-sge-web: &sge-web
+  image: sge-app:latest
+  pull_policy: never
+  env_file: .env
+  environment:
+    SGE_ROLE: web
+  volumes:
+    - sqlite_data:/app/data
+  restart: unless-stopped
+  # Dá tempo de o Gunicorn terminar as requisições em andamento ao parar a cor antiga.
+  stop_grace_period: 45s
+  healthcheck:
+    # Envia X-Forwarded-Proto para não cair no redirect HTTPS (SECURE_SSL_REDIRECT) em produção
+    test: ["CMD", "python", "-c", "import urllib.request,sys; r=urllib.request.Request('http://127.0.0.1:8000/health/', headers={'X-Forwarded-Proto':'https'}); sys.exit(0 if urllib.request.urlopen(r, timeout=5).status == 200 else 1)"]
+    interval: 5s
+    timeout: 10s
+    retries: 3
+    start_period: 40s
+
 services:
-  sge:
-    build: .
+  proxy:
+    image: haproxy:2.9-alpine
     ports:
       # Expõe apenas para o localhost (Caddy no host acessa, internet não)
       - "127.0.0.1:8000:8000"
+    volumes:
+      - ./deploy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    restart: unless-stopped
+
+  web-blue:
+    <<: *sge-web
+
+  web-green:
+    <<: *sge-web
+
+  worker:
+    build: .
+    image: sge-app:latest
     env_file: .env
+    environment:
+      SGE_ROLE: worker
     volumes:
       - sqlite_data:/app/data
     restart: unless-stopped
-    healthcheck:
-      # Envia X-Forwarded-Proto para não cair no redirect HTTPS (SECURE_SSL_REDIRECT) em produção
-      test: ["CMD", "python", "-c", "import urllib.request,sys; r=urllib.request.Request('http://127.0.0.1:8000/health/', headers={'X-Forwarded-Proto':'https'}); sys.exit(0 if urllib.request.urlopen(r, timeout=5).status == 200 else 1)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+    stop_grace_period: 30s
 
 volumes:
   sqlite_data:
