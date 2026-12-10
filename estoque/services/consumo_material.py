@@ -5,13 +5,14 @@ Tudo vem das movimentações, em quantidade (sem valores em R$). Não depende de
 import calendar
 from dataclasses import dataclass
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
-from django.db.models import Min, Q, Sum
+from django.conf import settings
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from ..models import ItemOrdemCompra, Movimentacao, Produto
-from .sugestao_compra import STATUS_ORDEM_ABERTA, arredondar_para_embalagem
+from .sugestao_compra import STATUS_ORDEM_ABERTA
 from .units import UNIDADES, unidade_base_codigo
 
 PERIODOS_MESES = (1, 6, 12)
@@ -59,12 +60,29 @@ class ProdutoConsumo:
     embalagens: str
     cobertura_dias: Decimal | None
     status: str            # urgente | comprar | ok
+    confianca: str = 'baixa'    # alta | media | baixa (qualidade do histórico)
+    divergencia: str = ''       # '' | alta | queda (consumo recente fora do padrão)
+    prazo_dias: int = DIAS_URGENTE  # prazo de entrega do fornecedor (limite de urgência)
+    minimo_sugerido: Decimal | None = None  # consumo diário × (prazo + segurança)
 
 
-def _status(cobertura, comprar):
-    if cobertura is not None and cobertura < DIAS_URGENTE:
+def _status(cobertura, comprar, prazo=DIAS_URGENTE):
+    if cobertura is not None and cobertura < prazo:
         return 'urgente'
     return 'comprar' if comprar > 0 else 'ok'
+
+
+def minimo_sugerido(media_diaria, prazo_dias):
+    """Ponto de pedido: consumo durante o prazo de entrega mais os dias de segurança."""
+    if media_diaria <= 0:
+        return None
+    dias = prazo_dias + settings.STOCK_SAFETY_DAYS
+    return (media_diaria * dias).quantize(Decimal('0.01'), rounding=ROUND_CEILING)
+
+
+def necessidade_de_compra(produto, media, pedido):
+    from .reposicao import necessidade_de_compra as _n  # import tardio (evita ciclo)
+    return _n(produto, media, pedido)
 
 
 def calcular(agora=None):
@@ -72,9 +90,8 @@ def calcular(agora=None):
     agora = agora or timezone.now()
     cortes = {m: subtrair_meses(agora, m) for m in PERIODOS_MESES}
 
-    primeira = Movimentacao.objects.aggregate(p=Min('data'))['p']
-    dias_historico = (agora - primeira).days if primeira else 0
-    janela = max(1, min(JANELA_MEDIA_DIAS, dias_historico))
+    from .previsao_consumo import janela_historico  # import tardio: previsao_consumo importa este módulo
+    primeira, dias_historico, janela = janela_historico(agora, JANELA_MEDIA_DIAS)
     corte_janela = agora - timedelta(days=janela)
 
     agregados = {
@@ -89,6 +106,9 @@ def calcular(agora=None):
     )
     por_produto = {linha['produto_id']: linha for linha in linhas}
 
+    from .previsao_consumo import prever_todos  # import tardio: previsao_consumo importa este módulo
+    previsoes = prever_todos(janela, agora, produto_ids=list(por_produto))
+
     em_ordem = {
         linha['produto_id']: linha['total'] or ZERO
         for linha in (
@@ -101,10 +121,12 @@ def calcular(agora=None):
 
     itens = []
     totais = {}
-    for produto in Produto.objects.filter(pk__in=por_produto).select_related('categoria'):
+    for produto in Produto.objects.filter(pk__in=por_produto).select_related('categoria', 'fornecedor'):
         linha = por_produto[produto.pk]
         consumo = {m: Decimal(str(linha[f'm{m}'] or 0)).quantize(ZERO) for m in PERIODOS_MESES}
-        media = (Decimal(str(linha['janela'] or 0)) / janela).quantize(Decimal('0.001'))
+        previsao = previsoes[produto.pk]
+        media = previsao.media_diaria
+        prazo = produto.fornecedor.prazo_entrega_dias if produto.fornecedor else DIAS_URGENTE
         pedido = Decimal(str(em_ordem.get(produto.pk, 0))).quantize(ZERO)
         saldo = produto.quantidade_base
 
@@ -112,12 +134,12 @@ def calcular(agora=None):
         cobertura = None
         if media > 0:
             cobertura = (saldo / media).quantize(Decimal('0.1'))
-            falta = media * DIAS_COBERTURA - saldo - pedido
-            if falta > 0:
-                comprar, embalagens = arredondar_para_embalagem(produto, falta)
+            comprar, embalagens, _ = necessidade_de_compra(produto, media, pedido)
 
         itens.append(ProdutoConsumo(
-            produto, consumo, media, pedido, comprar, embalagens, cobertura, _status(cobertura, comprar),
+            produto, consumo, media, pedido, comprar, embalagens, cobertura,
+            _status(cobertura, comprar, prazo), previsao.confianca, previsao.divergencia, prazo,
+            minimo_sugerido(media, prazo),
         ))
 
         codigo = unidade_base_codigo(produto)

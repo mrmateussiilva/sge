@@ -1,11 +1,15 @@
 """Relatório de consumo de material (1/6/12 meses) e sugestão de compra para 30 dias."""
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_GET
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 
+from ..log_utils import log_acao
+from ..models import Produto
 from ..services.consumo_material import PERIODOS_MESES, calcular, simbolo_unidade
 from ..services.units import unidade_base_codigo
-from ..views.helpers import json_ok
+from ..views.helpers import PERFIS_OPERACIONAIS, exigir_perfil, json_erro, json_ok
 
 
 def _num(valor):
@@ -33,6 +37,11 @@ def consumo_material_api(request):
             'comprar': float(item.comprar),
             'embalagens': item.embalagens,
             'status': item.status,
+            'confianca': item.confianca,
+            'divergencia': item.divergencia,
+            'prazo_dias': item.prazo_dias,
+            'minimo': _num(produto.estoque_minimo),
+            'minimo_sugerido': _num(item.minimo_sugerido),
         })
     totais = [
         {
@@ -56,3 +65,26 @@ def consumo_material_api(request):
             'a_comprar': sum(1 for p in produtos if p['status'] in ('urgente', 'comprar')),
         },
     )
+
+
+@login_required
+@require_POST
+def aplicar_minimo_sugerido_api(request, id):
+    """Grava o mínimo sugerido (consumo × prazo + segurança) como estoque mínimo do produto."""
+    perm_error = exigir_perfil(request, PERFIS_OPERACIONAIS)
+    if perm_error:
+        return perm_error
+    with transaction.atomic():
+        produto = get_object_or_404(Produto.objects.select_for_update(), pk=id)
+        item = next((i for i in calcular()['produtos'] if i.produto.pk == produto.pk), None)
+        if item is None or item.minimo_sugerido is None:
+            return json_erro('Sem histórico de consumo para sugerir um mínimo.', status=409, codigo='SEM_SUGESTAO')
+        anterior = produto.estoque_minimo
+        produto.estoque_minimo = item.minimo_sugerido
+        produto.save(update_fields=['estoque_minimo'])
+    log_acao(
+        request.user, 'EDITAR',
+        f'Aplicou o mínimo sugerido em "{produto.descricao}": {anterior} → {produto.estoque_minimo}',
+        'Produto', produto.pk,
+    )
+    return json_ok(minimo=float(produto.estoque_minimo))

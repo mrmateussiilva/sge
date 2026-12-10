@@ -33,6 +33,7 @@ urlpatterns = [
     path('produtos/', produtos.listar_produtos_api, name='produtos_lista'),
     path('produtos/opcoes/', produtos.opcoes_produto_api, name='produtos_opcoes'),
     path('produtos/<int:id>/', produtos.detalhe_produto_api, name='produtos_detalhe'),
+    path('produtos/<int:id>/aplicar-minimo-sugerido/', consumo_material.aplicar_minimo_sugerido_api, name='produtos_minimo_sugerido'),
     path('produtos/cadastrar/', views.cadastrar_produto, name='produtos_cadastrar'),
     path('produtos/<int:id>/editar/', views.editar_produto, name='produtos_editar'),
     path('produtos/<int:id>/excluir/', views.excluir_produto, name='produtos_excluir'),

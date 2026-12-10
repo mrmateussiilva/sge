@@ -29,6 +29,11 @@ class Fornecedor(models.Model):
     email = models.EmailField(blank=True, default='')
     telefone = models.CharField(max_length=20, null=True, blank=True)
     observacao = models.TextField(blank=True, default='')
+    prazo_entrega_dias = models.PositiveSmallIntegerField(
+        default=7,
+        verbose_name='Prazo de entrega (dias)',
+        help_text='Tempo entre o pedido e a chegada do material; define a urgência da reposição.',
+    )
 
     class Meta:
         ordering = ['nome']

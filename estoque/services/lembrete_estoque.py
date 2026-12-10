@@ -19,6 +19,24 @@ def _num(valor):
     return float(Decimal(str(valor)))
 
 
+PREVISTO = 'PREVISTO'  # ainda acima do mínimo, mas acaba antes de a reposição chegar
+
+
+def produtos_previstos(excluir_ids=()):
+    """Produtos que acabam antes do prazo de entrega do fornecedor e ainda não têm compra em curso.
+
+    Devolve ``[(produto, cobertura_dias, prazo_dias)]`` — só os já fora do alerta por mínimo.
+    """
+    from .consumo_material import calcular
+
+    return [
+        (i.produto, i.cobertura_dias, i.prazo_dias)
+        for i in calcular()['produtos']
+        if i.status == 'urgente' and i.comprar > 0 and i.produto.pk not in excluir_ids
+        and i.produto.quantidade_base > 0
+    ]
+
+
 def produtos_em_alerta():
     """Produtos zerados ou abaixo do mínimo, com o status de cada um."""
     qs = (
@@ -30,7 +48,7 @@ def produtos_em_alerta():
     return [(p, classificar_estoque(p).codigo) for p in qs]
 
 
-def montar_mensagem(alertas, sugestoes):
+def montar_mensagem(alertas, sugestoes, previstos=()):
     linhas = ['⚠️ *Estoque baixo*', '']
     zerados = [p for p, st in alertas if st == ZERADO]
     baixos = [p for p, st in alertas if st == BAIXO]
@@ -43,6 +61,14 @@ def montar_mensagem(alertas, sugestoes):
             linhas.append(
                 f'• {p.descricao}: {formatar_quantidade(p.quantidade_base, unidade)} '
                 f'(mín. {formatar_quantidade(p.estoque_minimo, unidade)})'
+            )
+        linhas.append('')
+    if previstos:
+        linhas.append('*⏳ Vão acabar antes da reposição*')
+        for p, cobertura, prazo in previstos:
+            linhas.append(
+                f'• {p.descricao}: {formatar_quantidade(p.quantidade_base, p.unidade_base_codigo)} '
+                f'(dura ~{int(cobertura)} dias; entrega em {prazo})'
             )
         linhas.append('')
     if sugestoes:
@@ -66,6 +92,10 @@ def enviar_lembretes(horas=None, dry_run=False, agora=None):
     limite = agora - timedelta(hours=horas)
 
     alertas = produtos_em_alerta()
+    ids_minimo = {p.pk for p, _ in alertas}
+    previstos_todos = produtos_previstos(ids_minimo)
+    alertas = alertas + [(p, PREVISTO) for p, _, _ in previstos_todos]
+    cobertura_de = {p.pk: (c, prazo) for p, c, prazo in previstos_todos}
     ids_em_alerta = {p.pk for p, _ in alertas}
     if not dry_run:
         StockAlertState.objects.exclude(product_id__in=ids_em_alerta).delete()
@@ -77,7 +107,8 @@ def enviar_lembretes(horas=None, dry_run=False, agora=None):
         return resumo
 
     sugestoes = gerar_sugestoes([p for p, _ in devidos])
-    mensagem = montar_mensagem(devidos, sugestoes)
+    previstos = [(p, *cobertura_de[p.pk]) for p, st in devidos if st == PREVISTO]
+    mensagem = montar_mensagem([(p, st) for p, st in devidos if st != PREVISTO], sugestoes, previstos)
     resumo['mensagem'] = mensagem
     if dry_run:
         return resumo
@@ -88,6 +119,8 @@ def enviar_lembretes(horas=None, dry_run=False, agora=None):
             'current_stock': _num(p.quantidade_base), 'minimum_stock': _num(p.estoque_minimo or 0),
             'unit': p.unidade_base_codigo,
             'supplier': p.fornecedor.nome if p.fornecedor else '',
+            **({'days_left': _num(cobertura_de[p.pk][0]), 'lead_time_days': cobertura_de[p.pk][1]}
+               if st == PREVISTO else {}),
         }
         for p, st in devidos
     ]
@@ -107,7 +140,7 @@ def enviar_lembretes(horas=None, dry_run=False, agora=None):
         for g in sugestoes
     ]
     if notify_stock_reminder(mensagem=mensagem, itens=itens, sugestoes=sugestoes_json):
-        for status in (ZERADO, BAIXO):
+        for status in (ZERADO, BAIXO, PREVISTO):
             registrar_alerta_enviado([p.pk for p, st in devidos if st == status], status)
         resumo['enviado'] = True
     return resumo

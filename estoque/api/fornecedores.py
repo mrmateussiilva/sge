@@ -28,6 +28,7 @@ def listar_fornecedores_api(request):
             'email': f.email,
             'telefone': f.telefone,
             'observacao': f.observacao,
+            'prazo_entrega_dias': f.prazo_entrega_dias,
             'total_produtos': f.total_produtos,
         }
         for f in fornecedores

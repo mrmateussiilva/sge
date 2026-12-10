@@ -31,6 +31,17 @@ def saida(prod, quantidade, dias_atras, motivo='PRODUCAO', observacao=''):
     return mov
 
 
+def consumo_diario(prod, por_dia='1', dias=90):
+    """Uma saída por dia nos últimos ``dias`` dias (consumo uniforme: a previsão dá a média exata)."""
+    agora = timezone.now()
+    movs = Movimentacao.objects.bulk_create([
+        Movimentacao(produto=prod, tipo='SAIDA', motivo='PRODUCAO', quantidade=Decimal(por_dia))
+        for _ in range(dias)
+    ])
+    for i, mov in enumerate(movs):
+        Movimentacao.objects.filter(pk=mov.pk).update(data=agora - timedelta(days=i, hours=1))
+
+
 def entrada_antiga(prod, dias_atras):
     """Entrada antiga: define desde quando existe histórico."""
     mov = Movimentacao.objects.bulk_create([
@@ -134,7 +145,7 @@ class SugestaoDeComprarTests(TestCase):
         return next(i for i in calcular()['produtos'] if i.produto.pk == self.prod.pk)
 
     def test_media_usa_os_ultimos_90_dias_e_meta_de_30_dias(self):
-        saida(self.prod, '90', 30)      # entra na janela de 90 dias
+        consumo_diario(self.prod)      # entra na janela de 90 dias
         saida(self.prod, '500', 120)    # fora da janela
         item = self.item()
         self.assertEqual(item.media_diaria, Decimal('1.000'))   # 90 / 90
@@ -145,18 +156,18 @@ class SugestaoDeComprarTests(TestCase):
 
     def test_saldo_suficiente_nao_sugere_compra(self):
         Produto.objects.filter(pk=self.prod.pk).update(quantidade_base=Decimal('60'))
-        saida(self.prod, '90', 30)
+        consumo_diario(self.prod)
         item = self.item()
         self.assertEqual(item.comprar, Decimal('0.00'))
         self.assertEqual(item.status, 'ok')
 
     def test_cobertura_menor_que_7_dias_e_urgente(self):
         Produto.objects.filter(pk=self.prod.pk).update(quantidade_base=Decimal('3'))
-        saida(self.prod, '90', 30)
+        consumo_diario(self.prod)
         self.assertEqual(self.item().status, 'urgente')
 
     def test_ordem_aberta_abate_a_sugestao(self):
-        saida(self.prod, '90', 30)
+        consumo_diario(self.prod)
         ordem = OrdemCompra.objects.create(status='PENDENTE')
         ItemOrdemCompra.objects.create(ordem=ordem, produto=self.prod, quantidade=Decimal('10'), preco_unitario=Decimal('0'))
         item = self.item()
@@ -164,7 +175,7 @@ class SugestaoDeComprarTests(TestCase):
         self.assertEqual(item.comprar, Decimal('0.00'))
 
     def test_ordem_cancelada_ou_recebida_nao_abate(self):
-        saida(self.prod, '90', 30)
+        consumo_diario(self.prod)
         for status in ('CANCELADA', 'RECEBIDA'):
             ordem = OrdemCompra.objects.create(status=status)
             ItemOrdemCompra.objects.create(ordem=ordem, produto=self.prod, quantidade=Decimal('10'), preco_unitario=Decimal('0'))
@@ -173,7 +184,7 @@ class SugestaoDeComprarTests(TestCase):
     def test_arredonda_para_rolo_fechado(self):
         rolo = produto('Papel rolo', saldo='0', tipo='PAPEL', metros_por_rolo=Decimal('50'))
         entrada_antiga(rolo, 200)
-        saida(rolo, '90', 30)  # 1 m/dia → meta 30 m → 1 rolo de 50 m
+        consumo_diario(rolo)  # 1 m/dia → meta 30 m → 1 rolo de 50 m
         item = next(i for i in calcular()['produtos'] if i.produto.pk == rolo.pk)
         self.assertEqual(item.comprar, Decimal('50.00'))
         self.assertIn('1', item.embalagens)
@@ -203,7 +214,7 @@ class ConsumoMaterialApiTests(TestCase):
         self.url = reverse('api_v1:consumo_material')
         self.prod = produto('Papel', saldo='10')
         entrada_antiga(self.prod, 200)
-        saida(self.prod, '90', 30)
+        consumo_diario(self.prod)
 
     def test_exige_login(self):
         self.assertEqual(self.client.get(self.url).status_code, 302)

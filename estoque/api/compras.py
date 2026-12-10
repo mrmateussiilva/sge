@@ -28,6 +28,8 @@ def _serializar_grupo(grupo):
                 'minimo': float(i.minimo),
                 'quantidade_sugerida': float(i.quantidade),
                 'embalagens': i.embalagens,
+                'motivo': i.motivo,
+                'confianca': i.confianca,
                 'preco_unitario': float(i.preco_unitario),
                 'total': float(i.total),
             }

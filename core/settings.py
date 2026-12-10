@@ -200,6 +200,8 @@ NOTIFICATION_TOKEN = os.getenv('NOTIFICATION_TOKEN', '')
 STOCK_REMINDER_HOURS = int(os.getenv('STOCK_REMINDER_HOURS', '24'))
 # Sugestão de compra: repor até (estoque mínimo × este fator).
 STOCK_TARGET_MULTIPLIER = Decimal(os.getenv('STOCK_TARGET_MULTIPLIER', '2'))
+# Estoque de segurança (dias de consumo) somado ao prazo de entrega no "mínimo sugerido".
+STOCK_SAFETY_DAYS = int(os.getenv('STOCK_SAFETY_DAYS', '3'))
 
 # ── Baixa automática por consumo/produção (API externa) ─────────────────────
 # Token compartilhado com o sistema que informa o consumo. Vazio = endpoint desativado.

@@ -2,7 +2,6 @@
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_CEILING
 
-from django.conf import settings
 from django.db.models import Q
 
 from ..models import ItemOrdemCompra, Produto
@@ -22,6 +21,8 @@ class ItemSugerido:
     quantidade: Decimal
     preco_unitario: Decimal
     embalagens: str = ''
+    motivo: str = 'minimo'        # consumo | minimo (qual alvo definiu a quantidade)
+    confianca: str = ''           # qualidade do histórico de consumo ('' = sem histórico)
 
     @property
     def total(self):
@@ -47,20 +48,17 @@ def _multiplo_embalagem(produto):
     return None, ''
 
 
-def quantidade_sugerida(produto, fator=None):
+def quantidade_sugerida(produto, fator=None, media_diaria=None):
     """Quanto comprar para voltar ao estoque-alvo, arredondado para embalagens fechadas.
 
-    Alvo = estoque mínimo × fator (padrão: ``STOCK_TARGET_MULTIPLIER``).
+    Alvo = maior entre estoque mínimo × fator (padrão: ``STOCK_TARGET_MULTIPLIER``) e, quando há
+    ``media_diaria``, consumo de 30 dias (regra única em ``reposicao``).
     Retorna ``(quantidade, texto_embalagens)``; quantidade 0 se não há o que repor.
     """
-    minimo = produto.estoque_minimo
-    if minimo is None or minimo <= 0:
-        return Decimal('0.00'), ''
-    fator = Decimal(str(fator if fator is not None else settings.STOCK_TARGET_MULTIPLIER))
-    falta = (minimo * fator) - produto.quantidade_base
-    if falta <= 0:
-        return Decimal('0.00'), ''
-    return arredondar_para_embalagem(produto, falta)
+    from .reposicao import necessidade_de_compra
+
+    quantidade, embalagens, _ = necessidade_de_compra(produto, media_diaria, fator=fator)
+    return quantidade, embalagens
 
 
 def arredondar_para_embalagem(produto, quantidade):
@@ -91,10 +89,16 @@ def produtos_para_repor():
 
 def gerar_sugestoes(produtos=None):
     """Agrupa a sugestão de compra por fornecedor."""
-    produtos = produtos_para_repor() if produtos is None else produtos
+    from .previsao_consumo import janela_historico, prever_todos
+    from .reposicao import necessidade_de_compra
+
+    produtos = list(produtos_para_repor() if produtos is None else produtos)
+    _, _, janela = janela_historico()
+    previsoes = prever_todos(janela, produto_ids=[p.pk for p in produtos])
     grupos: dict[int | None, SugestaoFornecedor] = {}
     for produto in produtos:
-        qtd, embalagens = quantidade_sugerida(produto)
+        previsao = previsoes.get(produto.pk)
+        qtd, embalagens, motivo = necessidade_de_compra(produto, previsao.media_diaria if previsao else None)
         if qtd <= 0:
             continue
         fornecedor = produto.fornecedor
@@ -112,5 +116,7 @@ def gerar_sugestoes(produtos=None):
             quantidade=qtd,
             preco_unitario=produto.preco_custo or Decimal('0.00'),
             embalagens=embalagens,
+            motivo=motivo,
+            confianca=previsao.confianca if previsao else '',
         ))
     return sorted(grupos.values(), key=lambda g: (g.fornecedor_id is None, g.fornecedor_nome.lower()))

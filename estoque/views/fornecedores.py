@@ -82,6 +82,12 @@ def salvar_fornecedor(request, id=None):
     fornecedor.email = (data.get('email') or '').strip()
     fornecedor.telefone = (data.get('telefone') or '').strip()
     fornecedor.observacao = (data.get('observacao') or '').strip()
+    prazo = data.get('prazo_entrega_dias')
+    if prazo not in (None, ''):
+        try:
+            fornecedor.prazo_entrega_dias = int(prazo)
+        except (TypeError, ValueError):
+            return resposta_erro_fornecedor(request, 'Prazo de entrega deve ser um número de dias.')
     try:
         fornecedor.full_clean()
         fornecedor.save()
