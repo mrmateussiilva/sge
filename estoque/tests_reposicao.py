@@ -315,6 +315,11 @@ class ConsumoAutomaticoTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             r = self.enviar({'referencia': 'OP-5', 'itens': [{'produto_id': self.a.pk, 'quantidade': 95}]})
         self.assertEqual(r.status_code, 201)
+        urlopen.assert_not_called()  # a requisição só grava o alerta na fila
+        # o worker (comando de reenvio) é quem entrega ao webhook
+        from django.core.management import call_command
+        from io import StringIO
+        call_command('reenviar_notificacoes', stdout=StringIO())
         corpo = json.loads(urlopen.call_args.args[0].data)
         self.assertEqual(corpo['event'], 'stock.low')
 
