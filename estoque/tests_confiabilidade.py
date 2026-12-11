@@ -82,11 +82,16 @@ class FilaReenvioTests(TestCase):
         self.assertTrue(log.sucesso)
         self.assertIsNone(log.proxima_tentativa_em)
 
-    def test_eventos_de_estoque_ficam_fora_da_fila(self):
-        # O lembrete periódico já cobre estoque; reenviar alerta velho geraria duplicidade.
-        for evento in ('stock.low', 'stock.zero', 'stock.reminder'):
+    def test_lembrete_e_teste_ficam_fora_da_fila(self):
+        # O lembrete periódico já se repete sozinho; reenviar o antigo geraria duplicidade.
+        for evento in ('stock.reminder', 'teste_sistema'):
             with self.subTest(evento=evento):
                 self.assertIsNone(self.enviar(erro_http(503), event=evento).proxima_tentativa_em)
+
+    def test_alertas_de_estoque_entram_na_fila_se_o_envio_direto_falhar(self):
+        for evento in ('stock.low', 'stock.zero'):
+            with self.subTest(evento=evento):
+                self.assertIsNotNone(self.enviar(erro_http(503), event=evento).proxima_tentativa_em)
 
     @override_settings(NOTIFICATION_WEBHOOK_URL='', NOTIFICATION_TOKEN='')
     def test_sem_configuracao_nao_entra_na_fila(self):
@@ -539,3 +544,110 @@ class FechamentoApiTests(TestCase):
     def test_exportar_fechamento_inexistente_da_404(self):
         self.client.force_login(self.operador)
         self.assertEqual(self.client.get(reverse('api_v1:fechamentos_exportar', kwargs={'id': 99999})).status_code, 404)
+
+
+# ── Alertas de estoque pela fila (outbox) ───────────────────────────────────
+
+@override_settings(**WEBHOOK)
+class FilaAlertaEstoqueTests(TestCase):
+    URLOPEN = 'notifications.client.urllib.request.urlopen'
+
+    def setUp(self):
+        from decimal import Decimal
+        from estoque.models import Produto
+
+        self.produto = Produto.objects.create(
+            descricao='Papel A', tipo_produto='OUTRO', unidade_medida='UN',
+            quantidade_base=Decimal('5'), estoque_minimo=Decimal('10'),
+        )
+
+    def enfileirar(self, event='stock.low', produto_id=None, audience='compras'):
+        NotificationClient.enfileirar(
+            event=event, audience=audience, severity='warning',
+            data={'product_id': produto_id or self.produto.pk, 'product': 'Papel A'},
+        )
+        return NotificationLog.objects.latest('created_at')
+
+    def test_enfileirar_nao_chama_o_webhook_e_fica_pronto_para_o_worker(self):
+        with patch(self.URLOPEN) as urlopen:
+            log = self.enfileirar()
+        urlopen.assert_not_called()
+        self.assertEqual((log.sucesso, log.tentativas), (False, 0))
+        self.assertLessEqual(log.proxima_tentativa_em, timezone.now())
+
+    def test_worker_envia_o_alerta_enfileirado(self):
+        log = self.enfileirar()
+        with patch(self.URLOPEN, return_value=resposta(200)):
+            self.assertEqual(NotificationClient.resend(log), 'enviado')
+        log.refresh_from_db()
+        self.assertTrue(log.sucesso)
+        self.assertEqual(log.tentativas, 1)
+        self.assertIsNone(log.proxima_tentativa_em)
+
+    def test_falha_do_envio_reagenda_em_5_minutos(self):
+        log = self.enfileirar()
+        antes = timezone.now()
+        with patch(self.URLOPEN, side_effect=erro_http(503)):
+            self.assertEqual(NotificationClient.resend(log), 'falhou')
+        log.refresh_from_db()
+        self.assertGreaterEqual(log.proxima_tentativa_em, antes + timedelta(minutes=5))
+
+    def test_estoque_reposto_descarta_o_alerta_sem_enviar(self):
+        from decimal import Decimal
+
+        log = self.enfileirar()
+        self.produto.quantidade_base = Decimal('50')
+        self.produto.save(update_fields=['quantidade_base'])
+        with patch(self.URLOPEN) as urlopen:
+            self.assertEqual(NotificationClient.resend(log), 'descartado')
+        urlopen.assert_not_called()
+        log.refresh_from_db()
+        self.assertIn('reposto', log.erro)
+        self.assertIsNone(log.proxima_tentativa_em)
+
+    def test_zerado_com_saldo_acima_de_zero_nao_vale_mais(self):
+        from decimal import Decimal
+
+        log = self.enfileirar(event='stock.zero')
+        self.produto.quantidade_base = Decimal('4')
+        self.produto.save(update_fields=['quantidade_base'])
+        with patch(self.URLOPEN) as urlopen:
+            self.assertEqual(NotificationClient.resend(log), 'descartado')  # zero não vale mais
+        urlopen.assert_not_called()
+
+    def test_produto_apagado_descarta_o_alerta(self):
+        log = self.enfileirar(produto_id=999999)
+        with patch(self.URLOPEN) as urlopen:
+            self.assertEqual(NotificationClient.resend(log), 'descartado')
+        urlopen.assert_not_called()
+
+    def test_alerta_expira_em_2_horas_e_libera_o_lembrete_periodico(self):
+        from notifications.models import StockAlertState
+
+        StockAlertState.objects.create(product_id=self.produto.pk, status='BAIXO', last_sent_at=timezone.now())
+        log = self.enfileirar()
+        NotificationLog.objects.filter(pk=log.pk).update(created_at=timezone.now() - timedelta(hours=3))
+        log.refresh_from_db()
+        with patch(self.URLOPEN) as urlopen:
+            self.assertEqual(NotificationClient.resend(log), 'descartado')
+        urlopen.assert_not_called()
+        # sem o controle, o próximo lembrete volta a avisar sobre o produto
+        self.assertFalse(StockAlertState.objects.filter(product_id=self.produto.pk).exists())
+
+    def test_erro_definitivo_libera_o_lembrete_periodico(self):
+        from notifications.models import StockAlertState
+
+        StockAlertState.objects.create(product_id=self.produto.pk, status='BAIXO', last_sent_at=timezone.now())
+        log = self.enfileirar()
+        with patch(self.URLOPEN, side_effect=erro_http(400)):
+            self.assertEqual(NotificationClient.resend(log), 'descartado')
+        self.assertFalse(StockAlertState.objects.filter(product_id=self.produto.pk).exists())
+
+    def test_comando_envia_os_alertas_pendentes(self):
+        self.enfileirar()
+        self.enfileirar(audience='diretoria')
+        saida = StringIO()
+        with patch(self.URLOPEN, return_value=resposta(200)):
+            call_command('reenviar_notificacoes', stdout=saida)
+        self.assertEqual(NotificationLog.objects.filter(sucesso=True).count(), 2)
+        self.assertIn('enviados: 2', saida.getvalue())

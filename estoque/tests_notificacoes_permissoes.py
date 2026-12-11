@@ -112,3 +112,54 @@ class PermissoesNotificacoesTests(TestCase):
         self.assertEqual(self.client.post(url, corpo, content_type='application/json').status_code, 200)
         evento.refresh_from_db()
         self.assertFalse(evento.enabled)
+
+
+class DestinatariosDoEventoTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_superuser('super2', password='x')
+        self.client.force_login(self.admin)
+        self.url = reverse('api_v1:notificacoes_eventos_toggle', kwargs={'event_name': 'stock.low'})
+
+    def toggle(self, corpo):
+        return self.client.post(self.url, json.dumps(corpo), content_type='application/json')
+
+    def test_grava_varios_destinatarios_sem_repetir(self):
+        r = self.toggle({'audiences': ['compras', 'diretoria', 'compras', ' ']})
+        self.assertEqual(r.status_code, 200)
+        ev = NotificationEventConfig.objects.get(event='stock.low')
+        self.assertEqual(ev.audiences, ['compras', 'diretoria'])
+        self.assertEqual(ev.audience, 'compras')  # campo antigo = primeira chave
+        self.assertEqual(ev.lista_audiences(), ['compras', 'diretoria'])
+
+    def test_lista_vazia_ou_malformada_da_400(self):
+        for corpo in ({'audiences': []}, {'audiences': ['  ']}, {'audiences': 'compras'}, {'audiences': [1]}):
+            with self.subTest(corpo=corpo):
+                self.assertEqual(self.toggle(corpo).status_code, 400)
+        self.assertEqual(NotificationEventConfig.objects.get(event='stock.low').audiences, [])
+
+    def test_formato_antigo_de_uma_chave_continua_funcionando(self):
+        self.assertEqual(self.toggle({'audience': 'compras'}).status_code, 200)
+        ev = NotificationEventConfig.objects.get(event='stock.low')
+        self.assertEqual(ev.lista_audiences(), ['compras'])
+
+    def test_ligar_e_desligar_nao_mexe_nos_destinatarios(self):
+        self.toggle({'audiences': ['a', 'b']})
+        self.toggle({'enabled': False})
+        ev = NotificationEventConfig.objects.get(event='stock.low')
+        self.assertFalse(ev.enabled)
+        self.assertEqual(ev.lista_audiences(), ['a', 'b'])
+
+    def test_configuracoes_devolvem_a_lista(self):
+        self.toggle({'audiences': ['a', 'b']})
+        itens = self.client.get(reverse('api_v1:notificacoes_configuracoes')).json()['eventos']
+        low = next(e for e in itens if e['event'] == 'stock.low')
+        self.assertEqual(low['audiences'], ['a', 'b'])
+        zero = next(e for e in itens if e['event'] == 'stock.zero')
+        self.assertEqual(zero['audiences'], [zero['audience']])  # evento antigo: cai na chave única
+
+    def test_so_admin_altera_destinatarios_do_evento(self):
+        operador = User.objects.create_user('op2', password='x')
+        operador.groups.add(Group.objects.get_or_create(name='Operador')[0])
+        self.client.force_login(operador)
+        self.assertEqual(self.toggle({'audiences': ['x']}).status_code, 403)

@@ -6,12 +6,24 @@ class NotificationEventConfig(models.Model):
     description = models.CharField(max_length=200)
     enabled = models.BooleanField(default=True)
     audience = models.CharField(max_length=100)
+    # Várias chaves de roteamento por evento: uma mensagem por destinatário. Vazio = usa só ``audience``
+    # (configurações antigas). Ao gravar pela API, ``audience`` recebe a primeira chave da lista.
+    audiences = models.JSONField(default=list, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['event']
         verbose_name = 'configuração de evento de notificação'
         verbose_name_plural = 'configurações de eventos de notificação'
+
+    def lista_audiences(self):
+        """Chaves de roteamento que recebem este evento, sem repetição e na ordem configurada."""
+        chaves = []
+        for chave in (self.audiences or [self.audience]):
+            chave = str(chave or '').strip()
+            if chave and chave not in chaves:
+                chaves.append(chave)
+        return chaves
 
     def __str__(self):
         return f'{self.event} - {self.description}'

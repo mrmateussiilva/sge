@@ -9,20 +9,29 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 
-from notifications.models import NotificationLog
+from notifications.models import NotificationLog, StockAlertState
 
 logger = logging.getLogger(__name__)
 
-# Eventos de estoque não entram na fila de reenvio: o lembrete periódico
-# (`lembrar_estoque_baixo`) já reenvia o que não foi entregue, e repetir um alerta
-# antigo depois de o estoque ser reposto geraria mensagem desatualizada ou duplicada.
-EVENTOS_SEM_FILA = frozenset({'stock.low', 'stock.zero', 'stock.reminder', 'teste_sistema'})
+# Eventos que não entram na fila de reenvio: o lembrete periódico (`lembrar_estoque_baixo`) já
+# reenvia o que não foi entregue, e o teste do sistema não deve se repetir sozinho.
+EVENTOS_SEM_FILA = frozenset({'stock.reminder', 'teste_sistema'})
+
+# Alertas de estoque saem pela fila (outbox): a requisição só grava a mensagem e o worker envia.
+# Como perdem o sentido depois de o estoque ser reposto, valem por menos tempo e são conferidos
+# contra o saldo atual antes de cada envio.
+EVENTOS_ALERTA_ESTOQUE = frozenset({'stock.low', 'stock.zero'})
+IDADE_MAXIMA_ALERTA_ESTOQUE = timedelta(hours=2)
 
 # Espera antes de cada reenvio: depois da 1ª falha 5 min, depois 15 min, 1 h e 4 h.
 ESPERAS_REENVIO = (timedelta(minutes=5), timedelta(minutes=15), timedelta(hours=1), timedelta(hours=4))
 MAX_TENTATIVAS = 1 + len(ESPERAS_REENVIO)
 # Eventos mais velhos que isto não são mais reenviados.
 IDADE_MAXIMA = timedelta(hours=24)
+
+
+def idade_maxima(evento):
+    return IDADE_MAXIMA_ALERTA_ESTOQUE if evento in EVENTOS_ALERTA_ESTOQUE else IDADE_MAXIMA
 
 # Erros de cliente que não adianta repetir (payload ou rota errados). 401/403 ficam de fora
 # de propósito: costumam ser token trocado/mal configurado e podem ser corrigidos a tempo.
@@ -136,6 +145,37 @@ class NotificationClient:
         return ok
 
     @classmethod
+    def enfileirar(cls, *, event, audience, data, severity='info', source='sge'):
+        """Grava a mensagem na fila e retorna na hora, sem falar com o webhook.
+
+        Quem envia é o worker (``reenviar_notificacoes``), com as mesmas esperas e limites do
+        reenvio. Assim uma tela de estoque nunca espera o n8n, e uma falha não perde o alerta.
+        """
+        event_id = str(uuid.uuid4())
+        agora = timezone.now()
+        payload = {
+            'event_id': event_id,
+            'event': event,
+            'source': source,
+            'audience': audience,
+            'severity': severity,
+            'occurred_at': agora.isoformat(),
+            'data': data,
+        }
+        NotificationLog.objects.create(
+            event=event,
+            event_id=event_id,
+            severity=severity,
+            audience=audience,
+            sucesso=False,
+            payload=payload,
+            erro='Na fila para envio',
+            tentativas=0,
+            proxima_tentativa_em=agora,
+        )
+        return True
+
+    @classmethod
     def resend(cls, log, agora=None):
         """Reenvia o mesmo payload (mesmo ``event_id``) de um log pendente.
 
@@ -146,8 +186,10 @@ class NotificationClient:
         webhook_url = getattr(settings, 'NOTIFICATION_WEBHOOK_URL', '')
         token = getattr(settings, 'NOTIFICATION_TOKEN', '')
 
-        if log.created_at < agora - IDADE_MAXIMA:
-            return cls._encerrar(log, 'Expirado: evento antigo demais para reenviar.')
+        if log.created_at < agora - idade_maxima(log.event):
+            return cls._encerrar(log, 'Expirado: evento antigo demais para reenviar.', liberar_lembrete=True)
+        if cls._alerta_obsoleto(log):
+            return cls._encerrar(log, 'Estoque já reposto: alerta não é mais necessário.')
         if not webhook_url or not token:
             # Sem configuração não há o que tentar; mantém na fila para quando for corrigida.
             log.proxima_tentativa_em = proxima_tentativa(log.tentativas, agora) or agora + ESPERAS_REENVIO[-1]
@@ -169,11 +211,46 @@ class NotificationClient:
         proxima = proxima_tentativa(log.tentativas, agora) if _repetivel(status) else None
         log.proxima_tentativa_em = proxima
         log.save(update_fields=['tentativas', 'http_status', 'erro', 'proxima_tentativa_em'])
+        if not proxima:
+            cls._liberar_lembrete(log)
         return 'falhou' if proxima else 'descartado'
 
-    @staticmethod
-    def _encerrar(log, motivo):
+    @classmethod
+    def _encerrar(cls, log, motivo, liberar_lembrete=False):
         log.erro = motivo
         log.proxima_tentativa_em = None
         log.save(update_fields=['erro', 'proxima_tentativa_em'])
+        if liberar_lembrete:
+            cls._liberar_lembrete(log)
         return 'descartado'
+
+    @staticmethod
+    def _produto_do_alerta(log):
+        data = (log.payload or {}).get('data') or {}
+        return data.get('product_id')
+
+    @classmethod
+    def _liberar_lembrete(cls, log):
+        """Alerta de estoque que não foi entregue: apaga o controle para o lembrete periódico tentar de novo."""
+        if log.event not in EVENTOS_ALERTA_ESTOQUE:
+            return
+        produto_id = cls._produto_do_alerta(log)
+        if produto_id:
+            StockAlertState.objects.filter(product_id=produto_id).delete()
+
+    @classmethod
+    def _alerta_obsoleto(cls, log):
+        """True se o produto já foi reposto desde que o alerta foi gravado."""
+        if log.event not in EVENTOS_ALERTA_ESTOQUE:
+            return False
+        produto_id = cls._produto_do_alerta(log)
+        if not produto_id:
+            return False  # sem produto identificado (ex.: payload de teste): envia como está
+        from estoque.models import Produto  # import tardio: estoque também importa notifications
+
+        produto = Produto.objects.filter(pk=produto_id).only('quantidade_base', 'estoque_minimo').first()
+        if produto is None:
+            return True
+        if log.event == 'stock.zero':
+            return produto.quantidade_base > 0
+        return produto.quantidade_base > (produto.estoque_minimo or 0)
