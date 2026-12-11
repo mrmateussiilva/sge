@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     # Só push na main com CI verde (PRs e CI vermelho não publicam).
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
-    # Commit do dono (mrmateussiilva): ambiente `production-auto`, sem revisor, deploy automático.
+    # Commit do dono (autor "mrmateussiilva" no git local ou "Mateus José da Silva" nos merges feitos pelo site do GitHub): ambiente `production-auto`, sem revisor, deploy automático.
     # Qualquer outro autor (ex.: o agente OpenBot, que commita como "OpenBot SGE") usa `production`,
     # que exige aprovação em Review deployments. Mantenha "Required reviewers" só no `production`.
-    environment: ${{ github.event.workflow_run.head_commit.author.name == 'mrmateussiilva' && 'production-auto' || 'production' }}
+    environment: ${{ contains(fromJSON('["mrmateussiilva", "Mateus José da Silva"]'), github.event.workflow_run.head_commit.author.name) && 'production-auto' || 'production' }}
 
     steps:
       - name: Deploy na VPS
