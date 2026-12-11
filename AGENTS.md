@@ -182,7 +182,7 @@ Os containers `web-*` executam migrations, tentam criar o superusuario com varia
 ## Deploy (automatico, blue/green)
 
 - O workflow "Deploy para VPS" (`.github/workflows/deploy.yml`) dispara por `workflow_run` quando o CI da `main` termina com **sucesso** (push; PR ou CI vermelho nao publicam). Ele faz backup, `git merge --ff-only` no SHA validado pelo CI e roda `scripts/deploy_bluegreen.sh`.
-- Para o deploy ser realmente automatico, o ambiente `production` (Settings > Environments) nao pode ter **Required reviewers**; se tiver, o job fica pausado ate a aprovacao (Review deployments > Approve).
+- Aprovacao depende do autor do commit na `main`: commits de `mrmateussiilva` usam o ambiente `production-auto` (sem revisor, deploy automatico); qualquer outro autor, inclusive os commits do agente (`OpenBot SGE`), usam `production`, que tem **Required reviewers** e fica pausado ate o dono aprovar (Actions > Review deployments > Approve). Nunca coloque revisor no `production-auto` nem tire o revisor do `production`. O agente deve sempre commitar com a identidade `OpenBot SGE`.
 - Os deploys sao serializados (`concurrency: deploy-producao`).
 - **Blue/green**: `docker-compose.yml` tem `proxy` (HAProxy em 127.0.0.1:8000, onde o Caddy aponta), `web-blue`/`web-green` (Django+Gunicorn, `SGE_ROLE=web`) e `worker` (backup, lembretes, fila de webhook e Litestream, `SGE_ROLE=worker`). O script constroi a imagem, sobe a cor inativa, espera o healthcheck, atualiza worker e proxy, confere pelo proxy e so entao para a cor antiga. Se a cor nova nao ficar saudavel, ela e parada e a antiga continua no ar.
 - As migrations rodam com a versao antiga ainda atendendo: devem ser **retrocompativeis** (adicionar campo/tabela ok; renomear/remover coluna exige dois deploys).

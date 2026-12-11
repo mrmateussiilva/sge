@@ -134,7 +134,7 @@ npm run build
 
 ## 🏷️ Lançamento de Versão
 
-> ⚠️ **Todo push na `main` vira deploy na VPS** quando o CI passa (`.github/workflows/deploy.yml`: backup, `git merge --ff-only` no commit validado e `scripts/deploy_bluegreen.sh`). O deploy é *blue/green*: a versão nova sobe ao lado da antiga e o tráfego só troca depois do health check, sem indisponibilidade. Se o ambiente `production` do GitHub tiver *Required reviewers*, o job espera aprovação manual. Migrations precisam ser retrocompatíveis com a versão anterior.
+> ⚠️ **Todo push na `main` vira deploy na VPS** quando o CI passa (`.github/workflows/deploy.yml`: backup, `git merge --ff-only` no commit validado e `scripts/deploy_bluegreen.sh`). O deploy é *blue/green*: a versão nova sobe ao lado da antiga e o tráfego só troca depois do health check, sem indisponibilidade. Commits do dono (`mrmateussiilva`) fazem deploy automático (ambiente `production-auto`); commits de outro autor, como o agente OpenBot, usam o ambiente `production` e esperam aprovação manual (*Review deployments > Approve*). Migrations precisam ser retrocompatíveis com a versão anterior.
 
 Convenção de versionamento: [SemVer](https://semver.org/lang/pt-BR/) (`MAJOR.MINOR.PATCH`), com tags anotadas `vX.Y.Z`.
 
