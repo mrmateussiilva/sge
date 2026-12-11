@@ -51,6 +51,24 @@ class PermissoesNotificacoesTests(TestCase):
         self.client.force_login(self.superuser)
         self.assertEqual(self.post({'nome': 'Sem telefone'}).status_code, 400)
 
+    def test_chave_repetida_avisa_com_mensagem_clara(self):
+        # Antes devolvia 400 genérico ("Não foi possível concluir a operação").
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.post().status_code, 201)
+        r = self.post()
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('Já existe um destinatário', r.json()['erro'])
+        self.assertEqual(NotificationRecipient.objects.count(), 1)
+
+    def test_editar_para_chave_de_outro_avisa_com_mensagem_clara(self):
+        self.client.force_login(self.superuser)
+        NotificationRecipient.objects.create(**NOVO)
+        outro = NotificationRecipient.objects.create(nome='Outro', telefone='+5511888888888', audience_key='outra-chave')
+        url = reverse('api_v1:notificacoes_destinatario_detalhe', kwargs={'destinatario_id': outro.id})
+        r = self.client.patch(url, json.dumps({'audience_key': NOVO['audience_key']}), content_type='application/json')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('Já existe um destinatário', r.json()['erro'])
+
     def test_so_admin_lista_destinatarios(self):
         # Telefones são dado pessoal: operador não vê (antes qualquer logado via).
         NotificationRecipient.objects.create(**NOVO)

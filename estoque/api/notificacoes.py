@@ -2,6 +2,7 @@ import json
 import logging
 
 from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods, require_POST
 from django.contrib.auth.decorators import login_required
@@ -17,6 +18,7 @@ PAGE_SIZE_MAXIMO = 100
 
 ERRO_DADOS_INVALIDOS = 'Dados inválidos. Confira os campos enviados.'
 ERRO_GENERICO = 'Não foi possível concluir a operação.'
+ERRO_CHAVE_DUPLICADA = 'Já existe um destinatário com essa chave de roteamento. Use outra chave.'
 
 
 def _erro_de_escrita(exc):
@@ -123,12 +125,13 @@ def gerenciar_destinatarios(request):
             
         try:
             data = json.loads(request.body)
-            destinatario = NotificationRecipient.objects.create(
-                nome=data['nome'],
-                telefone=data['telefone'],
-                audience_key=data['audience_key'],
-                ativo=data.get('ativo', True)
-            )
+            with transaction.atomic():
+                destinatario = NotificationRecipient.objects.create(
+                    nome=data['nome'],
+                    telefone=data['telefone'],
+                    audience_key=data['audience_key'],
+                    ativo=data.get('ativo', True)
+                )
             return JsonResponse({
                 'ok': True, 
                 'id': destinatario.id,
@@ -137,6 +140,8 @@ def gerenciar_destinatarios(request):
                 'audience_key': destinatario.audience_key,
                 'ativo': destinatario.ativo
             }, status=201)
+        except IntegrityError:
+            return JsonResponse({'ok': False, 'erro': ERRO_CHAVE_DUPLICADA}, status=409)
         except Exception as e:
             return _erro_de_escrita(e)
 
@@ -164,8 +169,11 @@ def detalhe_destinatario(request, destinatario_id):
             if 'ativo' in data:
                 destinatario.ativo = data['ativo']
                 
-            destinatario.save()
+            with transaction.atomic():
+                destinatario.save()
             return JsonResponse({'ok': True})
+        except IntegrityError:
+            return JsonResponse({'ok': False, 'erro': ERRO_CHAVE_DUPLICADA}, status=409)
         except Exception as e:
             return _erro_de_escrita(e)
             
