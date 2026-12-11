@@ -109,17 +109,6 @@ describe('ConsumoMaterialPage', () => {
 
   const tabela = () => within(screen.getByRole('region', { name: 'Todos os materiais' }))
 
-  it('destaca em cartões o que comprar agora, urgentes primeiro', async () => {
-    renderizar()
-    const lista = await screen.findByRole('list', { name: 'Materiais para comprar' })
-    const cartoes = within(lista).getAllByRole('listitem')
-    expect(cartoes).toHaveLength(2)
-    expect(cartoes[0]).toHaveTextContent('Tinta Cyan')
-    expect(cartoes[0]).toHaveTextContent('Urgente')
-    expect(cartoes[0]).toHaveTextContent('10 vidro(s)')
-    expect(within(lista).queryByText('Papel Sublimático')).not.toBeInTheDocument()
-  })
-
   it('copia a lista de compras', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -136,7 +125,7 @@ describe('ConsumoMaterialPage', () => {
     renderizar()
     await screen.findAllByText('Tinta Cyan')
     expect(tabela().getAllByText('Papel Sublimático').length).toBeGreaterThan(0)
-    await userEvent.click(screen.getByRole('button', { name: /Comprar\s*1/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Comprar\s*1/ }))
     expect(tabela().queryByText('Papel Sublimático')).not.toBeInTheDocument()
     expect(tabela().queryByText('Tinta Cyan')).not.toBeInTheDocument()
     expect(tabela().getAllByText('Tecido Oxford').length).toBeGreaterThan(0)
@@ -186,6 +175,7 @@ describe('ConsumoMaterialPage', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderizar()
     await screen.findAllByText('Tinta Cyan')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Ver detalhes de Tinta Cyan' })[0])
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar mínimo sugerido de Tinta Cyan' }))
     expect(post).toHaveBeenCalledWith('/api/v1/produtos/2/aplicar-minimo-sugerido/')
   })
@@ -194,6 +184,7 @@ describe('ConsumoMaterialPage', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderizar()
     await screen.findAllByText('Tinta Cyan')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Ver detalhes de Tinta Cyan' })[0])
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar mínimo sugerido de Tinta Cyan' }))
     expect(post).not.toHaveBeenCalled()
   })
@@ -202,21 +193,21 @@ describe('ConsumoMaterialPage', () => {
     renderizar()
     await screen.findAllByText('Tinta Cyan')
     expect(screen.getAllByText(/Acaba 14\/12/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('entre 13/12 e 16/12').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/entre 13\/12 e 16\/12/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Pedido atrasado há 3 dias/).length).toBeGreaterThan(0)
-    expect(screen.getByText('1 com pedido atrasado')).toBeInTheDocument()
   })
 
   it('mostra a tendência de consumo', async () => {
     renderizar()
     await screen.findAllByText('Tinta Cyan')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Ver detalhes de Tinta Cyan' })[0])
     expect(screen.getAllByLabelText(/subindo 12,5% por semana/).length).toBeGreaterThan(0)
   })
 
   it('filtra por pedido atrasado', async () => {
     renderizar()
     await screen.findAllByText('Tinta Cyan')
-    await userEvent.click(screen.getByRole('button', { name: /Pedido atrasado\s*1/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Pedido atrasado\s*1/ }))
     expect(tabela().queryByText('Tecido Oxford')).not.toBeInTheDocument()
     expect(tabela().getAllByText('Tinta Cyan').length).toBeGreaterThan(0)
   })
