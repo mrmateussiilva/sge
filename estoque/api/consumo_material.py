@@ -12,6 +12,27 @@ from ..services.units import unidade_base_codigo
 from ..views.helpers import PERFIS_OPERACIONAIS, exigir_perfil, json_erro, json_ok
 
 
+def _data(valor):
+    return valor.isoformat() if valor else None
+
+
+def _ruptura(r):
+    if r is None:
+        return None
+    return {
+        'dias': _num(r.dias),
+        'dias_cedo': _num(r.dias_cedo),
+        'dias_tarde': _num(r.dias_tarde),
+        'data': _data(r.data),
+        'data_cedo': _data(r.data_cedo),
+        'data_tarde': _data(r.data_tarde),
+        'limite_pedido': _data(r.limite_pedido),
+        'atraso_dias': r.atraso_dias,
+        'tendencia_pct_semana': float(r.tendencia_pct_semana),
+        'semanas': [float(v) for v in r.semanas],
+    }
+
+
 def _num(valor):
     return None if valor is None else float(valor)
 
@@ -40,6 +61,7 @@ def consumo_material_api(request):
             'confianca': item.confianca,
             'divergencia': item.divergencia,
             'prazo_dias': item.prazo_dias,
+            'ruptura': _ruptura(item.ruptura),
             'minimo': _num(produto.estoque_minimo),
             'minimo_sugerido': _num(item.minimo_sugerido),
         })
@@ -63,6 +85,8 @@ def consumo_material_api(request):
         resumo={
             'urgentes': sum(1 for p in produtos if p['status'] == 'urgente'),
             'a_comprar': sum(1 for p in produtos if p['status'] in ('urgente', 'comprar')),
+            'pedido_atrasado': sum(1 for p in produtos if p['comprar'] > 0 and (p['ruptura'] or {}).get('atraso_dias', 0) > 0),
+            'consumo_anormal': sum(1 for p in produtos if p['divergencia'] == 'alta'),
         },
     )
 

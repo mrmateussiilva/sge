@@ -460,6 +460,21 @@ export interface ConsumoRecebido {
 }
 
 export type StatusConsumo = 'urgente' | 'comprar' | 'ok'
+export interface RupturaPrevista {
+  dias: number | null
+  dias_cedo: number | null
+  dias_tarde: number | null
+  data: string | null
+  data_cedo: string | null
+  data_tarde: string | null
+  limite_pedido: string | null
+  /** > 0: o pedido já devia ter sido feito há esse número de dias. */
+  atraso_dias: number
+  tendencia_pct_semana: number
+  /** Totais semanais, do mais antigo ao mais recente. */
+  semanas: number[]
+}
+
 export type ConfiancaConsumo = 'alta' | 'media' | 'baixa'
 
 export interface ConsumoMaterialItem {
@@ -478,6 +493,7 @@ export interface ConsumoMaterialItem {
   confianca: ConfiancaConsumo
   divergencia: '' | 'alta' | 'queda'
   prazo_dias: number
+  ruptura: RupturaPrevista | null
   minimo: number | null
   minimo_sugerido: number | null
 }
@@ -492,5 +508,5 @@ export interface ConsumoMaterialResponse {
   periodos: Array<{ meses: 1 | 6 | 12; completo: boolean }>
   totais: Array<{ unidade: string; consumo: Record<'1' | '6' | '12', number> }>
   produtos: ConsumoMaterialItem[]
-  resumo: { urgentes: number; a_comprar: number }
+  resumo: { urgentes: number; a_comprar: number; pedido_atrasado: number; consumo_anormal: number }
 }

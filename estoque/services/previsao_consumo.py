@@ -115,10 +115,9 @@ def janela_historico(agora=None, maxima=JANELA_PADRAO_DIAS):
     return primeira, dias, max(1, min(maxima, dias))
 
 
-def prever_todos(janela_dias, agora=None, produto_ids=None):
-    """Previsão de cada produto com consumo na janela: ``{produto_id: Previsao}``."""
+def series_por_produto(janela_dias, agora=None, produto_ids=None):
+    """Saídas de consumo por dia local: ``{produto_id: {data: quantidade}}``."""
     agora = agora or timezone.now()
-    hoje = timezone.localtime(agora).date()
     corte = agora - timedelta(days=janela_dias)
     consulta = saidas_de_consumo().filter(data__gte=corte)
     if produto_ids is not None:
@@ -126,4 +125,17 @@ def prever_todos(janela_dias, agora=None, produto_ids=None):
     series = defaultdict(lambda: defaultdict(Decimal))
     for produto_id, data, quantidade in consulta.values_list('produto_id', 'data', 'quantidade'):
         series[produto_id][timezone.localtime(data).date()] += quantidade
+    return series
+
+
+def valores_diarios(serie, dias, hoje):
+    """Consumo de cada um dos últimos ``dias`` dias, de hoje para trás."""
+    return [Decimal(str(serie.get(hoje - timedelta(days=i), 0))) for i in range(dias)]
+
+
+def prever_todos(janela_dias, agora=None, produto_ids=None):
+    """Previsão de cada produto com consumo na janela: ``{produto_id: Previsao}``."""
+    agora = agora or timezone.now()
+    hoje = timezone.localtime(agora).date()
+    series = series_por_produto(janela_dias, agora, produto_ids)
     return {pid: prever(serie, janela_dias, hoje) for pid, serie in series.items()}

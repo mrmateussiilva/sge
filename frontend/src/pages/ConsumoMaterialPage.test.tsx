@@ -29,6 +29,7 @@ const item = (over: Record<string, unknown>) => ({
   confianca: 'alta',
   divergencia: '',
   prazo_dias: 7,
+  ruptura: null,
   minimo: 10,
   minimo_sugerido: 10,
   ...over,
@@ -50,10 +51,12 @@ const RESPOSTA = {
     { unidade: 'm', consumo: { '1': 90, '6': 300, '12': 500 } },
     { unidade: 'L', consumo: { '1': 0, '6': 12, '12': 12 } },
   ],
-  resumo: { urgentes: 1, a_comprar: 2 },
+  resumo: { urgentes: 1, a_comprar: 2, pedido_atrasado: 1, consumo_anormal: 1 },
   produtos: [
     item({ produto_id: 2, descricao: 'Tinta Cyan', categoria: '', unidade: 'L', saldo: 2, status: 'urgente',
       confianca: 'baixa', divergencia: 'alta', minimo: 5, minimo_sugerido: 20,
+      ruptura: { dias: 4, dias_cedo: 3, dias_tarde: 6, data: '2026-12-14', data_cedo: '2026-12-13', data_tarde: '2026-12-16',
+        limite_pedido: '2026-12-07', atraso_dias: 3, tendencia_pct_semana: 12.5, semanas: [2, 3, 3, 4, 5, 6, 8, 10] },
       cobertura_dias: 4, comprar: 10, embalagens: '10 vidro(s)', consumo: { '1': 0, '6': 12, '12': 12 } }),
     item({ produto_id: 3, descricao: 'Tecido Oxford', status: 'comprar', cobertura_dias: 20, comprar: 50,
       embalagens: '1 rolo(s)' }),
@@ -193,5 +196,28 @@ describe('ConsumoMaterialPage', () => {
     await screen.findAllByText('Tinta Cyan')
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar mínimo sugerido de Tinta Cyan' }))
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it('mostra a data prevista de ruptura, o intervalo e o pedido atrasado', async () => {
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    expect(screen.getAllByText(/Acaba 14\/12/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('entre 13/12 e 16/12').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Pedido atrasado há 3 dias/).length).toBeGreaterThan(0)
+    expect(screen.getByText('1 com pedido atrasado')).toBeInTheDocument()
+  })
+
+  it('mostra a tendência de consumo', async () => {
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    expect(screen.getAllByLabelText(/subindo 12,5% por semana/).length).toBeGreaterThan(0)
+  })
+
+  it('filtra por pedido atrasado', async () => {
+    renderizar()
+    await screen.findAllByText('Tinta Cyan')
+    await userEvent.click(screen.getByRole('button', { name: /Pedido atrasado\s*1/ }))
+    expect(tabela().queryByText('Tecido Oxford')).not.toBeInTheDocument()
+    expect(tabela().getAllByText('Tinta Cyan').length).toBeGreaterThan(0)
   })
 })

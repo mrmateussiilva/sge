@@ -64,6 +64,7 @@ class ProdutoConsumo:
     divergencia: str = ''       # '' | alta | queda (consumo recente fora do padrão)
     prazo_dias: int = DIAS_URGENTE  # prazo de entrega do fornecedor (limite de urgência)
     minimo_sugerido: Decimal | None = None  # consumo diário × (prazo + segurança)
+    ruptura: object = None                  # predicao.Ruptura (data prevista, intervalo, tendência)
 
 
 def _status(cobertura, comprar, prazo=DIAS_URGENTE):
@@ -106,9 +107,12 @@ def calcular(agora=None):
     )
     por_produto = {linha['produto_id']: linha for linha in linhas}
 
-    from .previsao_consumo import prever, prever_todos  # import tardio: previsao_consumo importa este módulo
+    # imports tardios: estes módulos importam este (saidas_de_consumo, subtrair_meses)
+    from .predicao import HORIZONTE_DIAS, prever_ruptura
+    from .previsao_consumo import prever, series_por_produto, valores_diarios
     hoje = timezone.localtime(agora).date()
-    previsoes = prever_todos(janela, agora, produto_ids=list(por_produto))
+    dias_serie = max(janela, min(HORIZONTE_DIAS, dias_historico))
+    series = series_por_produto(dias_serie, agora, list(por_produto))
 
     em_ordem = {
         linha['produto_id']: linha['total'] or ZERO
@@ -126,7 +130,8 @@ def calcular(agora=None):
         linha = por_produto[produto.pk]
         consumo = {m: Decimal(str(linha[f'm{m}'] or 0)).quantize(ZERO) for m in PERIODOS_MESES}
         # Consumo só fora da janela de previsão (entre ~90 dias e 12 meses atrás): sem previsão, média zero.
-        previsao = previsoes.get(produto.pk) or prever({}, janela, hoje)
+        serie = series.get(produto.pk, {})
+        previsao = prever(serie, janela, hoje)
         media = previsao.media_diaria
         prazo = produto.fornecedor.prazo_entrega_dias if produto.fornecedor else DIAS_URGENTE
         pedido = Decimal(str(em_ordem.get(produto.pk, 0))).quantize(ZERO)
@@ -138,10 +143,14 @@ def calcular(agora=None):
             cobertura = (saldo / media).quantize(Decimal('0.1'))
             comprar, embalagens, _ = necessidade_de_compra(produto, media, pedido)
 
+        ruptura = prever_ruptura(valores_diarios(serie, dias_serie, hoje), saldo, media, prazo, hoje)
+        # A ruptura prevista (sazonalidade e tendência) é mais fiel que saldo ÷ média; sem ela, a cobertura simples.
+        dias_para_acabar = ruptura.dias if ruptura.dias is not None else cobertura
         itens.append(ProdutoConsumo(
             produto, consumo, media, pedido, comprar, embalagens, cobertura,
-            _status(cobertura, comprar, prazo), previsao.confianca, previsao.divergencia, prazo,
-            minimo_sugerido(media, prazo),
+            _status(dias_para_acabar, comprar, prazo), previsao.confianca,
+            ruptura.anomalia or previsao.divergencia, prazo,
+            minimo_sugerido(media, prazo), ruptura,
         ))
 
         codigo = unidade_base_codigo(produto)

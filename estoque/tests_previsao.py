@@ -237,3 +237,117 @@ class ConsumoAntigoTests(TestCase):
         self.assertEqual(item.media_diaria, Decimal('0.000'))
         self.assertEqual(item.consumo[12], Decimal('5.00'))
         self.assertIsNone(item.cobertura_dias)
+
+
+from .services.predicao import (  # noqa: E402
+    classificar_anomalia, fatores_dia_da_semana, prever_ruptura, tendencia_relativa, totais_semanais,
+)
+
+
+def _dias(valor_por_dia, n):
+    """Lista de consumo diário (hoje primeiro). ``valor_por_dia`` é int/Decimal ou callable(i)."""
+    f = valor_por_dia if callable(valor_por_dia) else (lambda i: valor_por_dia)
+    return [Decimal(f(i)) for i in range(n)]
+
+
+class PredicaoTests(SimpleTestCase):
+    def test_uniforme_ruptura_igual_a_saldo_sobre_media(self):
+        r = prever_ruptura(_dias(5, 90), Decimal('30'), Decimal('5'), 7, HOJE)
+        self.assertEqual(r.dias, Decimal('6.0'))
+        self.assertEqual(r.data, HOJE + timedelta(days=6))
+        self.assertEqual(r.limite_pedido, HOJE - timedelta(days=1))
+        self.assertEqual(r.atraso_dias, 1)       # devia ter pedido ontem
+        self.assertEqual(r.tendencia_pct_semana, Decimal('0.0'))
+        self.assertEqual(r.dias_cedo, r.dias_tarde)  # sem dispersão
+
+    def test_prazo_folgado_nao_esta_atrasado(self):
+        r = prever_ruptura(_dias(1, 90), Decimal('60'), Decimal('1'), 7, HOJE)
+        self.assertEqual(r.dias, Decimal('60.0'))
+        self.assertLess(r.atraso_dias, 0)
+
+    def test_tendencia_de_alta_antecipa_a_ruptura(self):
+        # consumo cresce semana a semana (hoje primeiro: i pequeno = mais recente = maior)
+        valores = _dias(lambda i: 10 - min(i // 7, 8), 63)
+        plano = prever_ruptura(_dias(5, 63), Decimal('100'), Decimal('5'), 7, HOJE)
+        alta = prever_ruptura(valores, Decimal('100'), Decimal('5'), 7, HOJE)
+        self.assertGreater(alta.tendencia_pct_semana, 0)
+        self.assertLess(alta.dias, plano.dias)
+
+    def test_tendencia_limitada_a_20_por_cento(self):
+        semanas = [Decimal(x) for x in (1, 10, 40, 90, 150, 300)]
+        self.assertEqual(tendencia_relativa(semanas), Decimal('0.20'))
+
+    def test_sem_semanas_suficientes_nao_ha_tendencia(self):
+        self.assertEqual(tendencia_relativa([Decimal(5)] * 3), Decimal('0'))
+
+    def test_sazonalidade_semanal(self):
+        # segunda consome muito, quarta e sexta pouco, o resto nada
+        pesos = {0: 14, 2: 4, 4: 2}
+        valores = [Decimal(pesos.get((HOJE - timedelta(days=i)).weekday(), 0)) for i in range(84)]
+        fatores = fatores_dia_da_semana(valores, HOJE)
+        self.assertEqual(max(fatores), fatores[0])
+        self.assertAlmostEqual(float(sum(fatores) / 7), 1.0, places=6)
+        self.assertGreater(fatores[0], fatores[3])
+        self.assertGreater(fatores[0], fatores[2])
+
+    def test_sem_historico_nao_ha_sazonalidade(self):
+        self.assertEqual(fatores_dia_da_semana(_dias(3, 20), HOJE), [Decimal(1)] * 7)
+
+    def test_intervalo_reflete_a_dispersao(self):
+        # semanas alternando 20 e 60
+        valores = _dias(lambda i: 3 if (i // 7) % 2 == 0 else 9, 56)
+        r = prever_ruptura(valores, Decimal('120'), Decimal('6'), 7, HOJE)
+        self.assertLess(r.dias_cedo, r.dias)
+        self.assertLess(r.dias, r.dias_tarde)
+
+    def test_anomalia_alta_e_baixa(self):
+        base = [Decimal(30), Decimal(32), Decimal(28), Decimal(31)]
+        self.assertEqual(classificar_anomalia(base + [Decimal(90)]), 'alta')
+        self.assertEqual(classificar_anomalia(base + [Decimal(2)]), 'baixa')
+        self.assertEqual(classificar_anomalia(base + [Decimal(33)]), '')
+        self.assertEqual(classificar_anomalia([Decimal(30)] * 3), '')   # histórico curto
+
+    def test_totais_semanais(self):
+        self.assertEqual(totais_semanais(_dias(1, 20)), [Decimal(7), Decimal(7)])
+
+    def test_sem_consumo_nao_prevê_ruptura(self):
+        r = prever_ruptura(_dias(0, 30), Decimal('10'), Decimal('0'), 7, HOJE)
+        self.assertIsNone(r.dias)
+        self.assertIsNone(r.limite_pedido)
+
+    def test_saldo_zerado_ja_acabou(self):
+        r = prever_ruptura(_dias(2, 30), Decimal('0'), Decimal('2'), 7, HOJE)
+        self.assertEqual(r.dias, Decimal('0.0'))
+
+
+class PredicaoNoRelatorioTests(TestCase):
+    def test_api_traz_ruptura_e_resumo(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+
+        from .tests_consumo_material import consumo_diario, entrada_antiga
+
+        p = Produto.objects.create(descricao='Papel', tipo_produto='PAPEL', quantidade_base=Decimal('30'))
+        entrada_antiga(p, 200)
+        consumo_diario(p, '5')
+        self.client.force_login(User.objects.create_user('x', password='x'))
+        corpo = self.client.get(reverse('api_v1:consumo_material')).json()
+        item = corpo['produtos'][0]
+        self.assertEqual(item['ruptura']['dias'], 6.0)
+        self.assertIsNotNone(item['ruptura']['limite_pedido'])
+        self.assertEqual(len(item['ruptura']['semanas']), 8)
+        self.assertEqual(corpo['resumo']['pedido_atrasado'], 1)
+        self.assertEqual(item['status'], 'urgente')
+
+    def test_lembrete_traz_data_prevista(self):
+        from .services.lembrete_estoque import enviar_lembretes
+        from .tests_consumo_material import consumo_diario, entrada_antiga
+
+        p = Produto.objects.create(
+            descricao='Papel', tipo_produto='PAPEL', quantidade_base=Decimal('30'), estoque_minimo=Decimal('5'),
+        )
+        entrada_antiga(p, 200)
+        consumo_diario(p, '5')
+        mensagem = enviar_lembretes(dry_run=True)['mensagem']
+        self.assertIn('acaba ~', mensagem)
+        self.assertIn('pedido atrasado', mensagem)

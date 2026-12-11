@@ -61,7 +61,9 @@ const COR_BORDA: Record<StatusConsumo, string> = {
   ok: 'border-l-emerald-500',
 }
 
-type FiltroStatus = 'todos' | StatusConsumo
+type FiltroStatus = 'todos' | StatusConsumo | 'atrasado' | 'anormal'
+
+const atrasado = (i: ConsumoMaterialItem) => i.comprar > 0 && (i.ruptura?.atraso_dias ?? 0) > 0
 
 function diasTexto(dias: number | null) {
   if (dias === null) return '—'
@@ -69,19 +71,73 @@ function diasTexto(dias: number | null) {
   return `${numero.format(n)} ${n === 1 ? 'dia' : 'dias'}`
 }
 
-/** Barra de cobertura: cheia quando o saldo já dura o período-alvo. */
+function dataCurta(iso: string | null) {
+  if (!iso) return ''
+  const [, mes, dia] = iso.split('-')
+  return `${dia}/${mes}`
+}
+
+/** Ruptura prevista (data e intervalo), prazo para pedir e barra de cobertura. */
 function Cobertura({ item, alvo }: { item: ConsumoMaterialItem; alvo: number }) {
-  if (item.cobertura_dias === null) return <span className="text-muted-foreground">—</span>
-  const pct = Math.max(item.cobertura_dias > 0 ? 4 : 0, Math.min(100, (item.cobertura_dias / alvo) * 100))
+  const r = item.ruptura
+  const dias = r?.dias ?? item.cobertura_dias
+  if (dias === null || dias === undefined) return <span className="text-muted-foreground">—</span>
+  const pct = Math.max(dias > 0 ? 4 : 0, Math.min(100, (dias / alvo) * 100))
+  const intervalo =
+    r?.data_cedo && r.data_tarde && r.data_cedo !== r.data_tarde
+      ? `entre ${dataCurta(r.data_cedo)} e ${dataCurta(r.data_tarde)}`
+      : ''
   return (
-    <div className="flex min-w-[7rem] flex-col items-end gap-1">
+    <div className="flex min-w-[8rem] flex-col items-end gap-1">
       <span className={cn('text-xs font-semibold', item.status === 'urgente' && 'text-destructive')}>
-        {diasTexto(item.cobertura_dias)}
+        {r?.data ? `Acaba ${dataCurta(r.data)}` : diasTexto(dias)}
+        {r?.data && <span className="font-normal text-muted-foreground"> · {diasTexto(dias)}</span>}
       </span>
+      {intervalo && <span className="text-xs font-normal text-muted-foreground">{intervalo}</span>}
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
         <div className={cn('h-full rounded-full', COR_BARRA[item.status])} style={{ width: `${pct}%` }} />
       </div>
+      {atrasado(item) ? (
+        <span className="text-xs font-semibold text-destructive">
+          Pedido atrasado há {r!.atraso_dias} {r!.atraso_dias === 1 ? 'dia' : 'dias'}
+        </span>
+      ) : (
+        item.comprar > 0 &&
+        r?.limite_pedido && (
+          <span className="text-xs font-normal text-muted-foreground">Pedir até {dataCurta(r.limite_pedido)}</span>
+        )
+      )}
     </div>
+  )
+}
+
+/** Totais semanais (até 8 semanas) em barras minúsculas, com a tendência em %/semana. */
+function Tendencia({ item }: { item: ConsumoMaterialItem }) {
+  const r = item.ruptura
+  const semanas = r?.semanas ?? []
+  if (semanas.length < 2) return null
+  const max = Math.max(...semanas, 1)
+  const pct = r?.tendencia_pct_semana ?? 0
+  const rotulo = `Consumo semanal das últimas ${semanas.length} semanas${
+    pct ? `, ${pct > 0 ? 'subindo' : 'caindo'} ${numero.format(Math.abs(pct))}% por semana` : ''
+  }`
+  return (
+    <span className="mt-1 flex items-end justify-end gap-2" role="img" aria-label={rotulo} title={rotulo}>
+      <span className="flex h-5 items-end gap-0.5" aria-hidden="true">
+        {semanas.map((v, idx) => (
+          <span
+            key={idx}
+            className={cn('w-1 rounded-sm', idx === semanas.length - 1 ? 'bg-primary' : 'bg-muted-foreground/40')}
+            style={{ height: `${Math.max(8, (v / max) * 100)}%` }}
+          />
+        ))}
+      </span>
+      {Math.abs(pct) >= 1 && (
+        <span className={cn('text-xs font-medium', pct > 0 ? 'text-warning-foreground' : 'text-muted-foreground')}>
+          {pct > 0 ? '↑' : '↓'} {numero.format(Math.abs(pct))}%
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -169,7 +225,7 @@ function valorOrdenavel(i: ConsumoMaterialItem, chave: string): string | number 
     case 'media':
       return i.media_diaria
     case 'cobertura':
-      return i.cobertura_dias ?? Number.POSITIVE_INFINITY
+      return i.ruptura?.dias ?? i.cobertura_dias ?? Number.POSITIVE_INFINITY
     case 'minimo':
       return i.minimo_sugerido ?? -1
     case 'comprar':
@@ -233,11 +289,16 @@ function colunas(
       numeric: true,
       nowrap: true,
       mobile: 'hidden',
-      cell: (i) => qtd(i.media_diaria, i.unidade),
+      cell: (i) => (
+        <>
+          {qtd(i.media_diaria, i.unidade)}
+          <Tendencia item={i} />
+        </>
+      ),
     },
     {
       key: 'cobertura',
-      header: 'Cobertura',
+      header: 'Ruptura prevista',
       sortKey: 'cobertura',
       numeric: true,
       nowrap: true,
@@ -302,6 +363,11 @@ function CartaoCompra({ item }: { item: ConsumoMaterialItem }) {
         {item.embalagens && <p className="text-xs text-muted-foreground">{item.embalagens}</p>}
       </div>
       <Avisos item={item} />
+      {atrasado(item) && (
+        <p className="text-xs font-semibold text-destructive">
+          Pedido atrasado há {item.ruptura!.atraso_dias} {item.ruptura!.atraso_dias === 1 ? 'dia' : 'dias'}
+        </p>
+      )}
       <dl className="grid grid-cols-2 gap-2 border-t pt-2 text-xs">
         <div>
           <dt className="text-muted-foreground">Saldo</dt>
@@ -310,9 +376,11 @@ function CartaoCompra({ item }: { item: ConsumoMaterialItem }) {
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Dura mais</dt>
+          <dt className="text-muted-foreground">{item.ruptura?.data ? 'Acaba em' : 'Dura mais'}</dt>
           <dd className={cn('font-medium tabular-nums', item.status === 'urgente' && 'text-destructive')}>
-            {diasTexto(item.cobertura_dias)}
+            {item.ruptura?.data
+              ? `${dataCurta(item.ruptura.data)} (${diasTexto(item.ruptura.dias)})`
+              : diasTexto(item.cobertura_dias)}
           </dd>
         </div>
       </dl>
@@ -325,9 +393,13 @@ export function ConsumoMaterialPage() {
   const { page: pagina, sort, direction, setPage: setPagina, update, searchParams } = useTableState()
   const busca = useSearchInput(searchParams.get('busca') || '', (valor) => update({ busca: valor }))
   const situacao = searchParams.get('situacao')
-  const filtro: FiltroStatus = situacao === 'urgente' || situacao === 'comprar' || situacao === 'ok' ? situacao : 'todos'
+  const FILTROS_VALIDOS: FiltroStatus[] = ['urgente', 'comprar', 'ok', 'atrasado', 'anormal']
+  const filtro: FiltroStatus = FILTROS_VALIDOS.find((f) => f === situacao) ?? 'todos'
   const categoria = searchParams.get('categoria') || ''
-  const ordem: { chave: string; direcao: SortDirection } | null = sort ? { chave: sort, direcao: direction } : null
+  const ordem = useMemo<{ chave: string; direcao: SortDirection } | null>(
+    () => (sort ? { chave: sort, direcao: direction } : null),
+    [sort, direction],
+  )
   const [verTodosCards, setVerTodosCards] = useState(false)
 
   const aplicarMinimo = useMutation({
@@ -363,7 +435,8 @@ export function ConsumoMaterialPage() {
     const termo = busca.value.trim().toLowerCase()
     const filtradas = (dados?.produtos ?? []).filter(
       (i) =>
-        (filtro === 'todos' || i.status === filtro) &&
+        (filtro === 'todos' ||
+          (filtro === 'atrasado' ? atrasado(i) : filtro === 'anormal' ? i.divergencia === 'alta' : i.status === filtro)) &&
         (!categoria || i.categoria === categoria) &&
         (!termo || `${i.descricao} ${i.categoria}`.toLowerCase().includes(termo)),
     )
@@ -406,6 +479,8 @@ export function ConsumoMaterialPage() {
     { valor: 'urgente', rotulo: 'Urgentes', total: contagem('urgente') },
     { valor: 'comprar', rotulo: 'Comprar', total: contagem('comprar') },
     { valor: 'ok', rotulo: 'Em dia', total: contagem('ok') },
+    { valor: 'atrasado', rotulo: 'Pedido atrasado', total: (dados?.produtos ?? []).filter(atrasado).length },
+    { valor: 'anormal', rotulo: 'Consumo anormal', total: (dados?.produtos ?? []).filter((i) => i.divergencia === 'alta').length },
   ]
 
   return (
@@ -486,6 +561,12 @@ export function ConsumoMaterialPage() {
                 <Badge variant="destructive">{dados.resumo.urgentes} urgente(s)</Badge>
               )}
               {dados && dados.resumo.a_comprar > 0 && <Badge variant="warning">{dados.resumo.a_comprar} para comprar</Badge>}
+              {dados && dados.resumo.pedido_atrasado > 0 && (
+                <Badge variant="destructive">{dados.resumo.pedido_atrasado} com pedido atrasado</Badge>
+              )}
+              {dados && dados.resumo.consumo_anormal > 0 && (
+                <Badge variant="outline">{dados.resumo.consumo_anormal} com consumo anormal</Badge>
+              )}
             </div>
             <Button variant="outline" size="sm" onClick={copiarLista} className="gap-2">
               <ClipboardCopy className="h-4 w-4" aria-hidden="true" />

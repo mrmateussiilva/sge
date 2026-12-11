@@ -25,12 +25,12 @@ PREVISTO = 'PREVISTO'  # ainda acima do mínimo, mas acaba antes de a reposiçã
 def produtos_previstos(excluir_ids=()):
     """Produtos que acabam antes do prazo de entrega do fornecedor e ainda não têm compra em curso.
 
-    Devolve ``[(produto, cobertura_dias, prazo_dias)]`` — só os já fora do alerta por mínimo.
+    Devolve ``[(produto, cobertura_dias, prazo_dias, ruptura)]`` — só os já fora do alerta por mínimo.
     """
     from .consumo_material import calcular
 
     return [
-        (i.produto, i.cobertura_dias, i.prazo_dias)
+        (i.produto, i.cobertura_dias, i.prazo_dias, i.ruptura)
         for i in calcular()['produtos']
         if i.status == 'urgente' and i.comprar > 0 and i.produto.pk not in excluir_ids
         and i.produto.quantidade_base > 0
@@ -65,10 +65,18 @@ def montar_mensagem(alertas, sugestoes, previstos=()):
         linhas.append('')
     if previstos:
         linhas.append('*⏳ Vão acabar antes da reposição*')
-        for p, cobertura, prazo in previstos:
+        for p, cobertura, prazo, ruptura in previstos:
+            detalhe = f'dura ~{int(cobertura)} dias; entrega em {prazo}'
+            if ruptura is not None and ruptura.data:
+                detalhe = f'acaba ~{ruptura.data:%d/%m}'
+                if ruptura.data_cedo and ruptura.data_tarde and ruptura.data_cedo != ruptura.data_tarde:
+                    detalhe += f' (entre {ruptura.data_cedo:%d/%m} e {ruptura.data_tarde:%d/%m})'
+                if ruptura.atraso_dias > 0:
+                    detalhe += f'; pedido atrasado {ruptura.atraso_dias} dia(s)'
+                elif ruptura.limite_pedido:
+                    detalhe += f'; pedir até {ruptura.limite_pedido:%d/%m}'
             linhas.append(
-                f'• {p.descricao}: {formatar_quantidade(p.quantidade_base, p.unidade_base_codigo)} '
-                f'(dura ~{int(cobertura)} dias; entrega em {prazo})'
+                f'• {p.descricao}: {formatar_quantidade(p.quantidade_base, p.unidade_base_codigo)} ({detalhe})'
             )
         linhas.append('')
     if sugestoes:
@@ -94,8 +102,8 @@ def enviar_lembretes(horas=None, dry_run=False, agora=None):
     alertas = produtos_em_alerta()
     ids_minimo = {p.pk for p, _ in alertas}
     previstos_todos = produtos_previstos(ids_minimo)
-    alertas = alertas + [(p, PREVISTO) for p, _, _ in previstos_todos]
-    cobertura_de = {p.pk: (c, prazo) for p, c, prazo in previstos_todos}
+    alertas = alertas + [(p, PREVISTO) for p, _, _, _ in previstos_todos]
+    cobertura_de = {p.pk: (c, prazo, r) for p, c, prazo, r in previstos_todos}
     ids_em_alerta = {p.pk for p, _ in alertas}
     if not dry_run:
         StockAlertState.objects.exclude(product_id__in=ids_em_alerta).delete()
@@ -119,8 +127,11 @@ def enviar_lembretes(horas=None, dry_run=False, agora=None):
             'current_stock': _num(p.quantidade_base), 'minimum_stock': _num(p.estoque_minimo or 0),
             'unit': p.unidade_base_codigo,
             'supplier': p.fornecedor.nome if p.fornecedor else '',
-            **({'days_left': _num(cobertura_de[p.pk][0]), 'lead_time_days': cobertura_de[p.pk][1]}
-               if st == PREVISTO else {}),
+            **({
+                'days_left': _num(cobertura_de[p.pk][0]), 'lead_time_days': cobertura_de[p.pk][1],
+                'predicted_date': cobertura_de[p.pk][2].data.isoformat() if cobertura_de[p.pk][2].data else None,
+                'order_by': cobertura_de[p.pk][2].limite_pedido.isoformat() if cobertura_de[p.pk][2].limite_pedido else None,
+            } if st == PREVISTO else {}),
         }
         for p, st in devidos
     ]
