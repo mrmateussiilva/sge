@@ -56,6 +56,24 @@ def get_event_config(event):
         return None
 
 
+def _enviar_a_todos(config, *, event, severity, data):
+    """Envia na hora uma mensagem por destinatário do evento; True se ao menos uma foi entregue.
+
+    Cada destinatário tem o seu próprio registro no log, então a falha de um não esconde o sucesso dos outros.
+    """
+    resultados = [
+        NotificationClient.send(
+            event=event,
+            source=SOURCE_SGE,
+            audience=audience,
+            severity=severity,
+            data=data,
+        )
+        for audience in config.lista_audiences()
+    ]
+    return any(resultados)
+
+
 def notify_stock_threshold_crossed(
     *,
     product_id,
@@ -87,19 +105,24 @@ def notify_stock_threshold_crossed(
         STOCK_ZERO: 'critical',
     }
 
-    enviado = NotificationClient.send(
-        event=event,
-        source=SOURCE_SGE,
-        audience=config.audience,
-        severity=severity_map.get(event, 'info'),
-        data=data,
-    )
-    if enviado:
+    # Uma mensagem por destinatário, só gravada na fila: quem envia é o worker, então a tela
+    # de movimentação não espera o webhook. Se a entrega falhar de vez, o cliente libera o
+    # controle abaixo e o lembrete periódico avisa de novo.
+    enfileirado = False
+    for audience in config.lista_audiences():
+        enfileirado |= NotificationClient.enfileirar(
+            event=event,
+            source=SOURCE_SGE,
+            audience=audience,
+            severity=severity_map.get(event, 'info'),
+            data=data,
+        )
+    if enfileirado:
         # Evita que o lembrete periódico repita este aviso logo em seguida.
         registrar_alerta_enviado(
             [product_id], 'ZERADO' if event == STOCK_ZERO else 'BAIXO',
         )
-    return enviado
+    return enfileirado
 
 
 def registrar_alerta_enviado(product_ids, status):
@@ -120,10 +143,9 @@ def notify_stock_reminder(*, mensagem, itens, sugestoes):
     config = get_event_config(STOCK_REMINDER)
     if config is None or not config.enabled:
         return False
-    return NotificationClient.send(
+    return _enviar_a_todos(
+        config,
         event=STOCK_REMINDER,
-        source=SOURCE_SGE,
-        audience=config.audience,
         severity='warning',
         data={'mensagem': mensagem, 'itens': itens, 'sugestoes': sugestoes},
     )
@@ -150,11 +172,5 @@ def notify_nfe_received(
         'chave_nfe': str(chave_nfe or ''),
     }
 
-    return NotificationClient.send(
-        event=NFE_RECEIVED,
-        source=SOURCE_SGE,
-        audience=config.audience,
-        severity='info',
-        data=data,
-    )
+    return _enviar_a_todos(config, event=NFE_RECEIVED, severity='info', data=data)
 

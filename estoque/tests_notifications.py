@@ -10,7 +10,7 @@ from django.test import RequestFactory, SimpleTestCase, TestCase, override_setti
 from notifications.client import NotificationClient
 from notifications.events import STOCK_LOW, STOCK_ZERO, determine_stock_event
 from notifications.admin import NotificationEventConfigAdmin
-from notifications.models import NotificationEventConfig
+from notifications.models import NotificationEventConfig, NotificationLog
 
 from .models import Movimentacao, Produto
 from .views.movimentacoes import excluir_movimentacao
@@ -119,7 +119,7 @@ class MovimentacaoStockNotificationTests(TestCase):
             estoque_minimo=Decimal(minimo) if minimo is not None else None,
         )
 
-    @patch('notifications.events.NotificationClient.send', return_value=True)
+    @patch('notifications.events.NotificationClient.enfileirar', return_value=True)
     def test_stock_low_ativo_envia_com_audience_configurado(self, send):
         produto = self.criar_produto(quantidade='60.00', minimo='50.00', tipo='PAPEL')
         NotificationEventConfig.objects.filter(event='stock.low').update(audience='compras')
@@ -146,7 +146,7 @@ class MovimentacaoStockNotificationTests(TestCase):
             },
         )
 
-    @patch('notifications.events.NotificationClient.send', return_value=True)
+    @patch('notifications.events.NotificationClient.enfileirar', return_value=True)
     def test_stock_low_desativado_nao_envia(self, send):
         produto = self.criar_produto(quantidade='60.00', minimo='50.00')
         NotificationEventConfig.objects.filter(event='stock.low').update(enabled=False)
@@ -161,7 +161,7 @@ class MovimentacaoStockNotificationTests(TestCase):
 
         send.assert_not_called()
 
-    @patch('notifications.events.NotificationClient.send', return_value=True)
+    @patch('notifications.events.NotificationClient.enfileirar', return_value=True)
     def test_continuar_abaixo_do_minimo_nao_registra_novamente(self, send):
         produto = self.criar_produto(quantidade='48.00', minimo='50.00')
 
@@ -177,7 +177,7 @@ class MovimentacaoStockNotificationTests(TestCase):
         send.assert_not_called()
         get_config.assert_not_called()
 
-    @patch('notifications.events.NotificationClient.send', return_value=True)
+    @patch('notifications.events.NotificationClient.enfileirar', return_value=True)
     def test_configuracao_inexistente_nao_envia_e_nao_quebra(self, send):
         produto = self.criar_produto(quantidade='60.00', minimo='50.00')
         NotificationEventConfig.objects.filter(event='stock.low').delete()
@@ -195,7 +195,7 @@ class MovimentacaoStockNotificationTests(TestCase):
         self.assertEqual(produto.quantidade_base, Decimal('48.00'))
         send.assert_not_called()
 
-    @patch('notifications.events.NotificationClient.send', return_value=True)
+    @patch('notifications.events.NotificationClient.enfileirar', return_value=True)
     def test_zerar_registra_stock_zero(self, send):
         produto = self.criar_produto(quantidade='10.00', minimo='20.00')
 
@@ -225,23 +225,40 @@ class MovimentacaoStockNotificationTests(TestCase):
         NOTIFICATION_TOKEN='token-de-teste',
     )
     @patch('notifications.client.urllib.request.urlopen')
-    def test_falha_do_webhook_nao_quebra_movimentacao(self, urlopen):
-        urlopen.side_effect = TimeoutError('timeout')
+    def test_movimentacao_nao_espera_o_webhook_e_grava_o_alerta_na_fila(self, urlopen):
         produto = self.criar_produto(quantidade='60.00', minimo='50.00')
 
-        with self.assertLogs('notifications.client', level='WARNING'):
-            with self.captureOnCommitCallbacks(execute=True):
-                Movimentacao.objects.create(
-                    produto=produto,
-                    usuario=self.user,
-                    tipo='SAIDA',
-                    quantidade=Decimal('12.00'),
-                )
+        with self.captureOnCommitCallbacks(execute=True):
+            Movimentacao.objects.create(
+                produto=produto,
+                usuario=self.user,
+                tipo='SAIDA',
+                quantidade=Decimal('12.00'),
+            )
 
+        urlopen.assert_not_called()  # nenhuma chamada HTTP dentro da requisição
         produto.refresh_from_db()
         self.assertEqual(produto.quantidade_base, Decimal('48.00'))
+        log = NotificationLog.objects.get()
+        self.assertEqual((log.event, log.sucesso, log.tentativas), ('stock.low', False, 0))
+        self.assertIsNotNone(log.proxima_tentativa_em)
 
-    @patch('notifications.events.NotificationClient.send', return_value=True)
+    def test_varios_destinatarios_geram_uma_mensagem_para_cada(self):
+        produto = self.criar_produto(quantidade='60.00', minimo='50.00')
+        NotificationEventConfig.objects.filter(event='stock.low').update(
+            audience='compras', audiences=['compras', 'diretoria', 'compras'],
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            Movimentacao.objects.create(
+                produto=produto, usuario=self.user, tipo='SAIDA', quantidade=Decimal('12.00'),
+            )
+
+        logs = NotificationLog.objects.filter(event='stock.low')
+        self.assertCountEqual([l.audience for l in logs], ['compras', 'diretoria'])
+        self.assertEqual(len({l.event_id for l in logs}), 2)  # cada destinatário com o seu event_id
+
+    @patch('notifications.events.NotificationClient.enfileirar', return_value=True)
     def test_rollback_nao_executa_envio(self, send):
         produto = self.criar_produto(quantidade='60.00', minimo='50.00')
 
@@ -260,7 +277,7 @@ class MovimentacaoStockNotificationTests(TestCase):
         produto.refresh_from_db()
         self.assertEqual(produto.quantidade_base, Decimal('60.00'))
 
-    @patch('notifications.events.NotificationClient.send', return_value=True)
+    @patch('notifications.events.NotificationClient.enfileirar', return_value=True)
     def test_exclusao_de_movimentacao_usa_mesma_logica_de_notificacao(self, send):
         produto = self.criar_produto(quantidade='40.00', minimo='50.00')
         mov = Movimentacao.objects.create(

@@ -56,13 +56,14 @@ if [ "$SGE_ROLE" = "worker" ] || [ "$SGE_ROLE" = "all" ]; then
     ) &
   fi
 
-  # Fila de reenvio do webhook: reenvia notificações que falharam por motivo transitório
-  # (rede, timeout, 5xx), com espera crescente (5 min, 15 min, 1 h, 4 h).
+  # Fila de envio do webhook: manda os alertas de estoque gravados pelo sistema (a cada minuto) e
+  # reenvia o que falhou por motivo transitório (rede, timeout, 5xx), com espera crescente
+  # (5 min, 15 min, 1 h, 4 h).
   if [ "${NOTIFICATION_RETRY_ENABLED:-true}" = "true" ]; then
     echo "[Notificações] Iniciando fila de reenvio do webhook em segundo plano..."
     (
       while true; do
-        sleep "${NOTIFICATION_RETRY_CHECK_SECONDS:-300}"
+        sleep "${NOTIFICATION_RETRY_CHECK_SECONDS:-60}"
         uv run python manage.py reenviar_notificacoes || echo "[Notificações] Falha no reenvio; tentará de novo no próximo ciclo."
       done
     ) &

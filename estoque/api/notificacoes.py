@@ -31,6 +31,24 @@ def _erro_de_escrita(exc):
     return JsonResponse({'ok': False, 'erro': mensagem}, status=400)
 
 
+def _validar_audiences(valor):
+    """Lista de chaves de roteamento sem repetição; ValueError (vira 400) se vazia ou malformada."""
+    if not isinstance(valor, list):
+        raise ValueError('audiences deve ser uma lista')
+    chaves = []
+    for item in valor:
+        if not isinstance(item, str):
+            raise ValueError('chave de roteamento inválida')
+        chave = item.strip()
+        if len(chave) > 100:
+            raise ValueError('chave de roteamento longa demais')
+        if chave and chave not in chaves:
+            chaves.append(chave)
+    if not chaves:
+        raise ValueError('escolha ao menos um destinatário')
+    return chaves
+
+
 def _is_admin(user):
     """Admin = superusuário ou membro do grupo "Admin" (mesma regra de /api/v1/me/).
 
@@ -55,6 +73,7 @@ def listar_configuracoes(request):
             'description': ev.description,
             'enabled': ev.enabled,
             'audience': ev.audience,
+            'audiences': ev.lista_audiences(),
         }
         for ev in eventos
     ]
@@ -89,9 +108,14 @@ def toggle_evento(request, event_name):
         
         if 'enabled' in data:
             evento.enabled = data['enabled']
-        if 'audience' in data:
-            evento.audience = data['audience']
-            
+        if 'audiences' in data:
+            evento.audiences = _validar_audiences(data['audiences'])
+            evento.audience = evento.audiences[0]
+        elif data.get('audience') is not None:
+            # Formato antigo (uma só chave): vira uma lista de um item.
+            evento.audiences = _validar_audiences([data['audience']])
+            evento.audience = evento.audiences[0]
+
         evento.save()
         return JsonResponse({'ok': True})
     except NotificationEventConfig.DoesNotExist:

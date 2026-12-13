@@ -72,13 +72,13 @@ export function NotificacoesPage() {
 
   // Mutations
   const toggleEventoMutation = useMutation({
-    mutationFn: ({ event, enabled, audience }: { event: string, enabled?: boolean, audience?: string }) => 
-      api.post(`/api/v1/notificacoes/eventos/${event}/toggle/`, { enabled, audience }),
+    mutationFn: ({ event, enabled, audiences }: { event: string, enabled?: boolean, audiences?: string[] }) => 
+      api.post(`/api/v1/notificacoes/eventos/${event}/toggle/`, { enabled, audiences }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['notificacoes', 'configuracoes'] })
       toast.success('Configuração de evento atualizada')
     },
-    onError: () => toast.error('Erro ao atualizar configuração')
+    onError: (error: unknown) => toast.error(getErrorMessage(error, 'Erro ao atualizar configuração'))
   })
 
   const salvarDestinatarioMutation = useMutation({
@@ -119,6 +119,20 @@ export function NotificacoesPage() {
 
   const eventos = configData?.eventos || []
   const destinatarios = configData?.destinatarios || []
+  // Chaves padrão do n8n mais os destinatários cadastrados (sem repetir uma chave já listada).
+  const opcoesDestino: { chave: string; rotulo: string }[] = [
+    { chave: 'admin', rotulo: 'Administradores (admin)' },
+    { chave: 'purchasing', rotulo: 'Compras (purchasing)' },
+    ...destinatarios
+      .filter((d: any) => d.audience_key !== 'admin' && d.audience_key !== 'purchasing')
+      .map((d: any) => ({ chave: d.audience_key, rotulo: `${d.nome} (${d.audience_key})` })),
+  ]
+  // Chave já gravada num evento mas sem destinatário cadastrado (ex.: apagado): continua visível para poder desmarcar.
+  for (const ev of eventos) {
+    for (const chave of ev.audiences ?? []) {
+      if (!opcoesDestino.some((o) => o.chave === chave)) opcoesDestino.push({ chave, rotulo: `${chave} (sem cadastro)` })
+    }
+  }
   const logs = logsData?.itens || []
   const paginacao: Paginacao = logsData?.paginacao ?? {
     pagina_atual: 1,
@@ -237,29 +251,39 @@ export function NotificacoesPage() {
                               <Badge variant="outline" className="font-mono">{ev.event}</Badge>
                             </div>
                             <p className="text-sm text-muted-foreground">
-                              Define qual grupo de WhatsApp será notificado quando este evento ocorrer no sistema.
+                              Marque quem recebe o aviso no WhatsApp quando este evento ocorrer. Cada pessoa marcada recebe a sua própria mensagem.
                             </p>
                           </div>
                           
                           <div className="flex items-center gap-6">
-                            <FormField label="Roteamento (Audience)" className="w-64" labelClassName="text-xs mb-1.5 block text-muted-foreground">
-                              {(campo) => (
-                                <Select {...campo} value={ev.audience} onChange={(e) => ((val) => toggleEventoMutation.mutate({ event: ev.event, audience: val }))(e.target.value)}>
-                                  
-                                    <option value="" disabled>Selecione...</option>
-                                  
-                                  
-                                    <option value="admin">Administradores (Padrão)</option>
-                                    <option value="purchasing">Compras (Padrão)</option>
-                                    {destinatarios.map((d: any) => (
-                                      <option key={d.audience_key} value={d.audience_key}>
-                                        {d.nome} ({d.audience_key})
-                                      </option>
-                                    ))}
-                                  
-                                </Select>
-                              )}
-                            </FormField>
+                            <fieldset className="w-72">
+                              <legend className="text-xs mb-1.5 block text-muted-foreground">Quem recebe (um ou mais)</legend>
+                              <div className="space-y-1.5">
+                                {opcoesDestino.map((opcao) => {
+                                  const escolhidas: string[] = ev.audiences?.length ? ev.audiences : (ev.audience ? [ev.audience] : [])
+                                  const marcada = escolhidas.includes(opcao.chave)
+                                  return (
+                                    <label key={opcao.chave} className="flex items-center gap-2 text-sm cursor-pointer">
+                                      <Checkbox
+                                        aria-label={`${opcao.rotulo} recebe ${ev.event}`}
+                                        checked={marcada}
+                                        onChange={(e) => {
+                                          const novas = e.target.checked
+                                            ? [...escolhidas, opcao.chave]
+                                            : escolhidas.filter((c) => c !== opcao.chave)
+                                          if (novas.length === 0) {
+                                            toast.error('Escolha ao menos um destinatário para este evento')
+                                            return
+                                          }
+                                          toggleEventoMutation.mutate({ event: ev.event, audiences: novas })
+                                        }}
+                                      />
+                                      <span>{opcao.rotulo}</span>
+                                    </label>
+                                  )
+                                })}
+                              </div>
+                            </fieldset>
                             <div className="flex flex-col items-center">
                               <label className="text-xs mb-1.5 block text-muted-foreground">Status</label>
                               <Checkbox aria-label={`Evento ${ev.event} habilitado`} checked={ev.enabled} onChange={(e) => ((checked) => toggleEventoMutation.mutate({ event: ev.event, enabled: checked }))(e.target.checked)} />

@@ -26,13 +26,24 @@ def test_payload_for_event(event):
 
 @admin.register(NotificationEventConfig)
 class NotificationEventConfigAdmin(admin.ModelAdmin):
-    list_display = ('event', 'description', 'enabled', 'audience', 'updated_at')
+    list_display = ('event', 'description', 'enabled', 'destinatarios', 'updated_at')
     list_editable = ('enabled',)
     list_filter = ('enabled',)
-    search_fields = ('event', 'description', 'audience')
+    search_fields = ('event', 'description', 'audience', 'audiences')
     ordering = ('event',)
-    fields = ('event', 'description', 'enabled', 'audience')
+    fields = ('event', 'description', 'enabled', 'audiences')
     actions = ('send_test_notification',)
+
+    @admin.display(description='Destinatários (chaves)')
+    def destinatarios(self, config):
+        return ', '.join(config.lista_audiences())
+
+    def save_model(self, request, obj, form, change):
+        # Mantém o campo antigo igual à primeira chave da lista (a API e os relatórios ainda o leem).
+        lista = obj.lista_audiences()
+        if lista:
+            obj.audience = lista[0]
+        super().save_model(request, obj, form, change)
 
     @admin.action(description='Enviar notificação de teste')
     def send_test_notification(self, request, queryset):
@@ -46,12 +57,15 @@ class NotificationEventConfigAdmin(admin.ModelAdmin):
                 unknown += 1
                 continue
 
-            ok = NotificationClient.send(
-                event=config.event,
-                source='sge',
-                audience=config.audience,
-                data=payload,
-            )
+            ok = all([
+                NotificationClient.send(
+                    event=config.event,
+                    source='sge',
+                    audience=audience,
+                    data=payload,
+                )
+                for audience in config.lista_audiences()
+            ])
             if ok:
                 sent += 1
             else:
