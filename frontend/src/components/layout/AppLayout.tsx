@@ -104,7 +104,7 @@ export function AppLayout() {
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
-        <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto animate-in fade-in-50 duration-200">
+        <main className="flex-1 p-4 md:p-6 max-w-[1680px] w-full mx-auto animate-in fade-in-50 duration-200">
           <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<PageLoadingFallback />}>
               <Outlet />
