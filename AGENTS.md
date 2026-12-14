@@ -170,6 +170,7 @@ Os containers `web-*` executam migrations, tentam criar o superusuario com varia
 ## Permissoes (endpoints sensiveis)
 
 - **Varios destinatarios por evento**: `NotificationEventConfig.audiences` (lista de chaves de roteamento; vazia = usa so `audience`, formato antigo). `lista_audiences()` devolve a lista sem repeticao. Cada chave vira uma mensagem propria (um `event_id` e um `NotificationLog` por destinatario); o n8n continua recebendo uma chamada por pessoa, sem mudanca de contrato. `POST /notificacoes/eventos/<evento>/toggle/` aceita `audiences` (lista, ao menos 1) ou o antigo `audience` (uma chave); `audience` guarda sempre a primeira chave.
+- **Destinatario no payload**: cada mensagem leva `recipient: {nome, telefone}` (telefone so com digitos e DDI 55) quando a chave tem cadastro em `NotificationRecipient`; chave sem cadastro segue com `recipient: null` (n8n antigo resolve pela chave). Destinatario com `ativo=False` nao recebe: nada e enviado nem enfileirado e o `NotificationLog` registra 'Destinatario inativo'. O telefone e normalizado e validado ao cadastrar/editar (`notifications/telefone.py`, 400 se invalido).
 - Admin (notificacoes) = superusuario ou grupo `Admin` (`_is_admin` em `estoque/api/notificacoes.py`, mesma regra de `/api/v1/me/`).
 - `POST /api/v1/produtos/acao-em-massa/`: perfis operacionais (Admin, Gestor, Operador); leitura recebe 403.
 - `POST /api/v1/notificacoes/teste/`: so admin (dispara o webhook de verdade); aceita o texto em `message` ou `mensagem` (ate 500 caracteres).

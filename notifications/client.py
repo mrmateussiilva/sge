@@ -9,7 +9,8 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 
-from notifications.models import NotificationLog, StockAlertState
+from notifications.models import NotificationLog, NotificationRecipient, StockAlertState
+from notifications.telefone import normalizar_telefone
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,35 @@ def proxima_tentativa(tentativas_feitas, agora=None):
     if tentativas_feitas >= MAX_TENTATIVAS:
         return None
     return (agora or timezone.now()) + ESPERAS_REENVIO[tentativas_feitas - 1]
+
+
+def dados_destinatario(audience):
+    """Cadastro do destinatário da chave: ``(recipient, ativo)``.
+
+    ``recipient`` é ``{'nome', 'telefone'}`` (telefone só com dígitos, com DDI) ou None quando a chave
+    não está cadastrada (formato antigo: o n8n resolve o número pela chave).
+    """
+    cadastro = NotificationRecipient.objects.filter(audience_key=audience).first()
+    if cadastro is None:
+        return None, True
+    try:
+        telefone = normalizar_telefone(cadastro.telefone)
+    except ValueError:
+        telefone = ''.join(c for c in cadastro.telefone if c.isdigit())
+    return {'nome': cadastro.nome, 'telefone': telefone}, cadastro.ativo
+
+
+def _registrar_inativo(event, event_id, severity, audience):
+    NotificationLog.objects.create(
+        event=event,
+        event_id=event_id,
+        severity=severity,
+        audience=audience,
+        sucesso=False,
+        erro='Destinatário inativo: mensagem não enviada.',
+        tentativas=0,
+        proxima_tentativa_em=None,
+    )
 
 
 class NotificationClient:
@@ -102,6 +132,11 @@ class NotificationClient:
         token = getattr(settings, 'NOTIFICATION_TOKEN', '')
         event_id = str(uuid.uuid4())
 
+        recipient, ativo = dados_destinatario(audience)
+        if not ativo:
+            _registrar_inativo(event, event_id, severity, audience)
+            return False
+
         if not webhook_url or not token:
             logger.debug(
                 'Notificacao nao enviada: webhook ou token nao configurado.',
@@ -124,6 +159,7 @@ class NotificationClient:
             'audience': audience,
             'severity': severity,
             'occurred_at': timezone.now().isoformat(),
+            'recipient': recipient,
             'data': data,
         }
         ok, status, erro = cls._post(webhook_url, token, payload)
@@ -153,6 +189,10 @@ class NotificationClient:
         """
         event_id = str(uuid.uuid4())
         agora = timezone.now()
+        recipient, ativo = dados_destinatario(audience)
+        if not ativo:
+            _registrar_inativo(event, event_id, severity, audience)
+            return False
         payload = {
             'event_id': event_id,
             'event': event,
@@ -160,6 +200,7 @@ class NotificationClient:
             'audience': audience,
             'severity': severity,
             'occurred_at': agora.isoformat(),
+            'recipient': recipient,
             'data': data,
         }
         NotificationLog.objects.create(
