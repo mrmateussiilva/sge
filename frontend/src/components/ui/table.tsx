@@ -8,15 +8,55 @@ interface TableContainerProps {
   children: React.ReactNode
   /** Altura máxima (ex.: '70vh'). Ativa rolagem vertical; use com `stickyHeader` na Table. */
   maxHeight?: string
+  /** Ocupa o restante da altura da janela, com rolagem interna e cabeçalho fixo. */
+  fill?: boolean
   className?: string
 }
 
+/**
+ * Calcula a altura que sobra na janela a partir do topo do elemento, para a tabela
+ * ocupar a tela inteira e rolar por dentro (cabeçalho fixo) em vez de empurrar o conteúdo.
+ */
+function useAlturaRestante(ativo: boolean, ref: React.RefObject<HTMLDivElement | null>) {
+  const [altura, setAltura] = React.useState<number | undefined>(undefined)
+
+  React.useLayoutEffect(() => {
+    if (!ativo) {
+      setAltura(undefined)
+      return
+    }
+    function medir() {
+      const el = ref.current
+      if (!el) return
+      const topo = el.getBoundingClientRect().top
+      // 48px: respiro inferior (padding da página) para o card não colar na borda.
+      setAltura(Math.max(320, Math.floor(window.innerHeight - topo - 48)))
+    }
+    medir()
+    window.addEventListener('resize', medir)
+    window.addEventListener('scroll', medir, { passive: true })
+    const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(medir) : null
+    obs?.observe(document.body)
+    return () => {
+      window.removeEventListener('resize', medir)
+      window.removeEventListener('scroll', medir)
+      obs?.disconnect()
+    }
+  }, [ativo, ref])
+
+  return altura
+}
+
 /** Envolve a tabela com rolagem horizontal (e vertical opcional). */
-export function TableContainer({ children, maxHeight, className }: TableContainerProps) {
+export function TableContainer({ children, maxHeight, fill = false, className }: TableContainerProps) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const restante = useAlturaRestante(fill && !maxHeight, ref)
+  const limite = maxHeight ?? (restante ? `${restante}px` : undefined)
   return (
     <div
-      className={cn('overflow-x-auto', maxHeight && 'overflow-y-auto', className)}
-      style={maxHeight ? { maxHeight } : undefined}
+      ref={ref}
+      className={cn('overflow-x-auto', limite && 'overflow-y-auto', className)}
+      style={limite ? { maxHeight: limite } : undefined}
     >
       {children}
     </div>
@@ -91,7 +131,7 @@ export function Th({
     <th
       scope="col"
       aria-sort={ariaSort}
-      className={cn('px-4 py-3.5 font-semibold', ALIGN[align], className)}
+      className={cn('px-4 py-2.5 font-semibold', ALIGN[align], className)}
       {...props}
     >
       {sortable ? (
@@ -128,7 +168,7 @@ export function Td({ numeric, nowrap, className, ...props }: TdProps) {
   return (
     <td
       className={cn(
-        'px-4 py-3.5',
+        'px-4 py-2.5',
         numeric && 'text-right tabular-nums',
         nowrap && 'whitespace-nowrap',
         className

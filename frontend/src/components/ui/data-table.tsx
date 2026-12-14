@@ -174,8 +174,8 @@ export function DataTable<T>({
 
   if (desktop) {
     return (
-      <TableContainer maxHeight={maxHeight}>
-        <Table aria-label={ariaLabel} stickyHeader={stickyHeader}>
+      <TableContainer maxHeight={maxHeight} fill={!maxHeight}>
+        <Table aria-label={ariaLabel} stickyHeader={stickyHeader ?? true}>
           <THead>
             <tr>
               {selection && (
