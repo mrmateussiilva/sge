@@ -8,6 +8,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import ensure_csrf_cookie
 
+from notifications.telefone import normalizar_telefone
 from notifications.models import NotificationEventConfig, NotificationRecipient, NotificationLog
 from notifications.client import NotificationClient
 
@@ -149,10 +150,14 @@ def gerenciar_destinatarios(request):
             
         try:
             data = json.loads(request.body)
+            try:
+                telefone = normalizar_telefone(data['telefone'])
+            except ValueError as exc:
+                return JsonResponse({'ok': False, 'erro': str(exc)}, status=400)
             with transaction.atomic():
                 destinatario = NotificationRecipient.objects.create(
                     nome=data['nome'],
-                    telefone=data['telefone'],
+                    telefone=telefone,
                     audience_key=data['audience_key'],
                     ativo=data.get('ativo', True)
                 )
@@ -187,7 +192,10 @@ def detalhe_destinatario(request, destinatario_id):
             if 'nome' in data:
                 destinatario.nome = data['nome']
             if 'telefone' in data:
-                destinatario.telefone = data['telefone']
+                try:
+                    destinatario.telefone = normalizar_telefone(data['telefone'])
+                except ValueError as exc:
+                    return JsonResponse({'ok': False, 'erro': str(exc)}, status=400)
             if 'audience_key' in data:
                 destinatario.audience_key = data['audience_key']
             if 'ativo' in data:

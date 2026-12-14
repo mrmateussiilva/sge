@@ -356,3 +356,72 @@ class NotificationAdminActionTests(TestCase):
             },
         )
         message_user.assert_called()
+
+
+class DestinatarioNoPayloadTests(TestCase):
+    URL = '/api/v1/notificacoes/destinatarios/'
+
+    def _admin(self):
+        user = User.objects.create_superuser('adm', 'a@a.com', 'x')
+        self.client.force_login(user)
+
+    def _cadastrar(self, **extra):
+        from notifications.models import NotificationRecipient
+        dados = {'nome': 'Joana', 'telefone': '5511912345678', 'audience_key': 'joana'}
+        dados.update(extra)
+        return NotificationRecipient.objects.create(**dados)
+
+    def test_enfileirar_inclui_nome_e_telefone_do_cadastro(self):
+        self._cadastrar(telefone='(11) 91234-5678')
+        NotificationClient.enfileirar(event='stock.low', audience='joana', data={})
+        log = NotificationLog.objects.get()
+        self.assertEqual(log.payload['recipient'], {'nome': 'Joana', 'telefone': '5511912345678'})
+        self.assertEqual(log.payload['audience'], 'joana')
+
+    def test_chave_sem_cadastro_continua_sendo_enviada_sem_recipient(self):
+        NotificationClient.enfileirar(event='stock.low', audience='antiga', data={})
+        log = NotificationLog.objects.get()
+        self.assertIsNone(log.payload['recipient'])
+        self.assertIsNotNone(log.proxima_tentativa_em)
+
+    def test_destinatario_inativo_nao_e_enviado_e_log_diz_o_motivo(self):
+        self._cadastrar(ativo=False)
+        with patch('notifications.client.urllib.request.urlopen') as urlopen:
+            enviado = NotificationClient.send(event='stock.low', audience='joana', data={})
+            fila = NotificationClient.enfileirar(event='stock.low', audience='joana', data={})
+        urlopen.assert_not_called()
+        self.assertFalse(enviado)
+        self.assertFalse(fila)
+        logs = NotificationLog.objects.all()
+        self.assertEqual(logs.count(), 2)
+        for log in logs:
+            self.assertIn('inativo', log.erro)
+            self.assertIsNone(log.proxima_tentativa_em)
+
+    def test_cadastro_normaliza_telefone(self):
+        self._admin()
+        resposta = self.client.post(
+            self.URL,
+            data='{"nome":"Ana","telefone":"11 91234-5678","audience_key":"ana"}',
+            content_type='application/json',
+        )
+        self.assertEqual(resposta.status_code, 201)
+        self.assertEqual(resposta.json()['telefone'], '5511912345678')
+
+    def test_cadastro_recusa_telefone_invalido(self):
+        self._admin()
+        resposta = self.client.post(
+            self.URL,
+            data='{"nome":"Ana","telefone":"123","audience_key":"ana"}',
+            content_type='application/json',
+        )
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn('Telefone inválido', resposta.json()['erro'])
+
+    def test_edicao_recusa_telefone_invalido(self):
+        self._admin()
+        dest = self._cadastrar()
+        resposta = self.client.patch(
+            f'{self.URL}{dest.id}/', data='{"telefone":"abc"}', content_type='application/json'
+        )
+        self.assertEqual(resposta.status_code, 400)
