@@ -3,16 +3,13 @@
 Tudo vem das movimentações, em quantidade (sem valores em R$). Não depende de fornecedor.
 """
 import calendar
-from dataclasses import dataclass
-from datetime import timedelta
-from decimal import ROUND_CEILING, Decimal
+from dataclasses import dataclass, replace
+from decimal import Decimal
 
-from django.conf import settings
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from ..models import ItemOrdemCompra, Movimentacao, Produto
-from .sugestao_compra import STATUS_ORDEM_ABERTA
+from ..models import Movimentacao, Produto
 from .units import UNIDADES, unidade_base_codigo
 
 PERIODOS_MESES = (1, 6, 12)
@@ -67,25 +64,6 @@ class ProdutoConsumo:
     ruptura: object = None                  # predicao.Ruptura (data prevista, intervalo, tendência)
 
 
-def _status(cobertura, comprar, prazo=DIAS_URGENTE):
-    if cobertura is not None and cobertura < prazo:
-        return 'urgente'
-    return 'comprar' if comprar > 0 else 'ok'
-
-
-def minimo_sugerido(media_diaria, prazo_dias):
-    """Ponto de pedido: consumo durante o prazo de entrega mais os dias de segurança."""
-    if media_diaria <= 0:
-        return None
-    dias = prazo_dias + settings.STOCK_SAFETY_DAYS
-    return (media_diaria * dias).quantize(Decimal('0.01'), rounding=ROUND_CEILING)
-
-
-def necessidade_de_compra(produto, media, pedido):
-    from .reposicao import necessidade_de_compra as _n  # import tardio (evita ciclo)
-    return _n(produto, media, pedido)
-
-
 def calcular(agora=None):
     """Monta o relatório completo. Devolve um dict pronto para virar JSON."""
     agora = agora or timezone.now()
@@ -93,12 +71,10 @@ def calcular(agora=None):
 
     from .previsao_consumo import janela_historico  # import tardio: previsao_consumo importa este módulo
     primeira, dias_historico, janela = janela_historico(agora, JANELA_MEDIA_DIAS)
-    corte_janela = agora - timedelta(days=janela)
 
     agregados = {
         f'm{m}': Sum('quantidade', filter=Q(data__gte=corte)) for m, corte in cortes.items()
     }
-    agregados['janela'] = Sum('quantidade', filter=Q(data__gte=corte_janela))
     linhas = (
         saidas_de_consumo()
         .filter(data__gte=cortes[max(PERIODOS_MESES)])
@@ -111,46 +87,38 @@ def calcular(agora=None):
     from .predicao import HORIZONTE_DIAS, prever_ruptura
     from .previsao_consumo import prever, series_por_produto, valores_diarios
     hoje = timezone.localtime(agora).date()
-    dias_serie = max(janela, min(HORIZONTE_DIAS, dias_historico))
+    dias_serie = max(90, min(HORIZONTE_DIAS, dias_historico))
     series = series_por_produto(dias_serie, agora, list(por_produto))
 
-    em_ordem = {
-        linha['produto_id']: linha['total'] or ZERO
-        for linha in (
-            ItemOrdemCompra.objects
-            .filter(ordem__status__in=STATUS_ORDEM_ABERTA, produto_id__in=por_produto)
-            .values('produto_id')
-            .annotate(total=Sum('quantidade'))
-        )
-    }
+    from .planejamento import planejar
+    produtos = list(Produto.objects.filter(pk__in=por_produto).select_related('categoria', 'fornecedor'))
+    planos = planejar(agora, produtos, series=series)
 
     itens = []
     totais = {}
-    for produto in Produto.objects.filter(pk__in=por_produto).select_related('categoria', 'fornecedor'):
+    for produto in produtos:
         linha = por_produto[produto.pk]
         consumo = {m: Decimal(str(linha[f'm{m}'] or 0)).quantize(ZERO) for m in PERIODOS_MESES}
         # Consumo só fora da janela de previsão (entre ~90 dias e 12 meses atrás): sem previsão, média zero.
         serie = series.get(produto.pk, {})
         previsao = prever(serie, janela, hoje)
-        media = previsao.media_diaria
-        prazo = produto.fornecedor.prazo_entrega_dias if produto.fornecedor else DIAS_URGENTE
-        pedido = Decimal(str(em_ordem.get(produto.pk, 0))).quantize(ZERO)
-        saldo = produto.quantidade_base
-
-        comprar, embalagens = ZERO, ''
-        cobertura = None
-        if media > 0:
-            cobertura = (saldo / media).quantize(Decimal('0.1'))
-            comprar, embalagens, _ = necessidade_de_compra(produto, media, pedido)
-
-        ruptura = prever_ruptura(valores_diarios(serie, dias_serie, hoje), saldo, media, prazo, hoje)
-        # A ruptura prevista (sazonalidade e tendência) é mais fiel que saldo ÷ média; sem ela, a cobertura simples.
-        dias_para_acabar = ruptura.dias if ruptura.dias is not None else cobertura
+        plano = planos[produto.pk]
+        media = plano['media'].quantize(Decimal('.001'))
+        prazo, pedido = plano['prazo'], plano['aberto']
+        comprar, embalagens = plano['comprar'], plano['embalagens']
+        cobertura = Decimal(plano['cobertura']) if plano['cobertura'] is not None else None
+        ruptura = prever_ruptura(valores_diarios(serie, dias_serie, hoje), plano['livre'], media, prazo, hoje)
+        limite = plano['limite']
+        if plano['confirmado'] or ruptura.data != plano['ruptura']:
+            ruptura = replace(ruptura, dias_cedo=None, dias_tarde=None, data_cedo=None, data_tarde=None)
+        ruptura = replace(ruptura, dias=cobertura, data=plano['ruptura'], limite_pedido=limite,
+                          atraso_dias=(hoje-limite).days if limite else 0)
+        status = 'urgente' if plano['risco'] else 'comprar' if comprar else 'ok'
         itens.append(ProdutoConsumo(
             produto, consumo, media, pedido, comprar, embalagens, cobertura,
-            _status(dias_para_acabar, comprar, prazo), previsao.confianca,
+            status, plano['confianca'],
             ruptura.anomalia or previsao.divergencia, prazo,
-            minimo_sugerido(media, prazo), ruptura,
+            plano['calculado'] or None, ruptura,
         ))
 
         codigo = unidade_base_codigo(produto)

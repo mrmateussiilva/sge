@@ -187,7 +187,7 @@ export function ReposicaoPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Reposição de Estoque</h1>
         <p className="text-sm text-muted-foreground">
-          Produtos abaixo do mínimo, com a quantidade sugerida por fornecedor e as baixas automáticas por consumo.
+          Sugestões por fornecedor considerando previsão, reservas e ordens abertas.
         </p>
       </div>
 
@@ -213,7 +213,7 @@ export function ReposicaoPage() {
               <EmptyState
                 icon={PackageCheck}
                 title="Nada a repor agora"
-                description="Nenhum produto está abaixo do mínimo sem ordem de compra em aberto."
+                description="Nenhum material precisa de compra adicional."
               />
             </CardContent>
           </Card>

@@ -156,7 +156,7 @@ Os containers `web-*` executam migrations, tentam criar o superusuario com varia
 
 - **Alerta imediato**: `Movimentacao.save()` dispara `stock.low`/`stock.zero` ao cruzar o minimo (`notifications/events.py`) e grava `StockAlertState`. O alerta **nao chama o webhook na requisicao**: `NotificationClient.enfileirar` so grava um `NotificationLog` pendente (`tentativas=0`) por destinatario e o worker (`reenviar_notificacoes`, a cada `NOTIFICATION_RETRY_CHECK_SECONDS`, padrao 60 s) envia. Antes de cada envio `resend` confere o saldo: produto ja reposto (ou apagado) descarta o alerta; alerta com mais de 2 h expira. Se a entrega falhar de vez, o controle `StockAlertState` do produto e apagado para o lembrete periodico avisar de novo.
 - **Lembrete repetido**: `python manage.py lembrar_estoque_baixo [--horas N] [--dry-run]` envia um unico evento `stock.reminder` (com `mensagem` pronta em pt-BR, `itens` e `sugestoes`) para produtos baixos/zerados cujo ultimo aviso passou de `STOCK_REMINDER_HOURS`. Limpa o controle quando o produto e reposto. O `entrypoint.sh` roda o comando em loop (`STOCK_REMINDER_ENABLED`).
-- **Sugestao de compra** (`estoque/services/sugestao_compra.py`): alvo = `estoque_minimo x STOCK_TARGET_MULTIPLIER`, arredondado para rolos/vidros fechados, agrupado por fornecedor, ignorando produtos com ordem `PENDENTE`/`APROVADA`. API: `GET /api/v1/ordens/sugestoes/` e `POST /api/v1/ordens/sugestoes/criar/` (`{"fornecedor_id": N}`, cria ordem `PENDENTE`; perfil operacional).
+- **Sugestao de compra** (`estoque/services/sugestao_compra.py`): usa a decisao compartilhada em `planejamento.py`, agrupada por fornecedor e abatendo quantidades abertas. API: `GET /api/v1/ordens/sugestoes/` e `POST /api/v1/ordens/sugestoes/criar/` (`{"fornecedor_id": N}`, cria ordem `PENDENTE`; perfil operacional).
 - **Baixa automatica por consumo**: `POST /api/v1/consumo/` com `Authorization: Bearer $CONSUMO_API_TOKEN` (ou `X-Consumo-Token`). Corpo: `{"referencia": "OP-123", "observacao": "...", "itens": [{"produto_id": 1, "quantidade": "12.5"}]}`. Idempotente por `referencia` (reenvio devolve `duplicado: true`; itens diferentes na mesma referencia = 409). Tudo ou nada: saldo insuficiente em qualquer item (422) desfaz o lote. Gera `Movimentacao` SAIDA/`PRODUCAO` com `usuario=None`, entao os alertas de estoque baixo disparam normalmente. Sem `CONSUMO_API_TOKEN` o endpoint responde 503. `GET /api/v1/consumo/historico/` (sessao) lista as ultimas 50 baixas para a tela `/reposicao`.
 - O token do webhook vem **somente** de `NOTIFICATION_TOKEN` (nunca no codigo).
 
@@ -178,7 +178,7 @@ Os containers `web-*` executam migrations, tentam criar o superusuario com varia
 ## Consumo de material (`/consumo-material`)
 - Consumo = movimentacoes `SAIDA` (so quantidade, sem R$, sem depender de fornecedor). Logica em `estoque/services/consumo_material.py`; API `GET /api/v1/consumo-material/`.
 - Ajuste de inventario nao e consumo: `registrar_ajuste_saldo` grava `motivo='AJUSTE'`; registros antigos sem motivo sao reconhecidos pelo texto da observacao (`PREFIXOS_AJUSTE_LEGADO`). Nao mude esses textos sem atualizar a lista.
-- Sugestao de compra = media por dia (ultimos 90 dias, ou o historico que existir) x 30 dias - saldo - ordens abertas, arredondada para rolo/vidro (`arredondar_para_embalagem`).
+- Inteligencia de Compras (`/inteligencia-compras`): previsao por material, ponto de pedido, reservas, prazos e lote minimo. Criterios em `docs/inteligencia-compras.md`.
 
 ## Deploy (automatico, blue/green)
 

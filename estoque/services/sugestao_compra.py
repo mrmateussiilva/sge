@@ -2,10 +2,6 @@
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_CEILING
 
-from django.db.models import Q
-
-from ..models import ItemOrdemCompra, Produto
-from .estoque_status import filtro_baixo, filtro_zerado
 
 CENTAVO = Decimal('0.01')
 STATUS_ORDEM_ABERTA = ('PENDENTE', 'APROVADA')
@@ -73,32 +69,14 @@ def arredondar_para_embalagem(produto, quantidade):
     return quantidade.quantize(CENTAVO, rounding=ROUND_CEILING), ''
 
 
-def produtos_para_repor():
-    """Produtos baixos/zerados com mínimo definido e sem ordem de compra em aberto."""
-    em_ordem = ItemOrdemCompra.objects.filter(
-        ordem__status__in=STATUS_ORDEM_ABERTA,
-    ).values('produto_id')
-    return (
-        Produto.objects
-        .filter(Q(filtro_baixo()) | (filtro_zerado() & Q(estoque_minimo__gt=0)))
-        .exclude(pk__in=em_ordem)
-        .select_related('fornecedor')
-        .order_by('descricao')
-    )
-
-
 def gerar_sugestoes(produtos=None):
-    """Agrupa a sugestão de compra por fornecedor."""
-    from .previsao_consumo import janela_historico, prever_todos
-    from .reposicao import necessidade_de_compra
+    """Agrupa apenas o saldo ainda necessário por fornecedor."""
+    from .planejamento import planejar
 
-    produtos = list(produtos_para_repor() if produtos is None else produtos)
-    _, _, janela = janela_historico()
-    previsoes = prever_todos(janela, produto_ids=[p.pk for p in produtos])
     grupos: dict[int | None, SugestaoFornecedor] = {}
-    for produto in produtos:
-        previsao = previsoes.get(produto.pk)
-        qtd, embalagens, motivo = necessidade_de_compra(produto, previsao.media_diaria if previsao else None)
+    for plano in planejar(produtos=produtos).values():
+        produto = plano['produto']
+        qtd, embalagens, motivo = plano['comprar'], plano['embalagens'], plano['base']
         if qtd <= 0:
             continue
         fornecedor = produto.fornecedor
@@ -112,11 +90,11 @@ def gerar_sugestoes(produtos=None):
             descricao=produto.descricao,
             unidade=produto.unidade_base_codigo,
             saldo=produto.quantidade_base,
-            minimo=produto.estoque_minimo,
+            minimo=produto.estoque_minimo or Decimal(0),
             quantidade=qtd,
             preco_unitario=produto.preco_custo or Decimal('0.00'),
             embalagens=embalagens,
             motivo=motivo,
-            confianca=previsao.confianca if previsao else '',
+            confianca=plano['confianca'],
         ))
     return sorted(grupos.values(), key=lambda g: (g.fornecedor_id is None, g.fornecedor_nome.lower()))

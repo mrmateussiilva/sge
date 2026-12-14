@@ -109,6 +109,8 @@ class Produto(models.Model):
     preco_custo = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=None)
     preco_venda = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=None)
     estoque_minimo = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, default=None)
+    reservado = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    lote_minimo = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
     class Meta:
         indexes = [
@@ -347,6 +349,7 @@ class HistoricoPreco(models.Model):
 
 
 class OrdemCompra(models.Model):
+    entrega_prevista = models.DateField(null=True, blank=True)
     STATUS_CHOICES = [
         ('PENDENTE', 'Pendente'),
         ('APROVADA', 'Aprovada'),
@@ -628,3 +631,18 @@ class ConsumoExterno(models.Model):
 
     def __str__(self):
         return f'Consumo {self.referencia}'
+
+
+class PrevisaoSemanal(models.Model):
+    """Previsão congelada antes do primeiro dia avaliado."""
+    produto = models.ForeignKey(Produto, on_delete=models.CASCADE)
+    inicio = models.DateField(db_index=True)
+    modelo = models.CharField(max_length=48)
+    unidade = models.CharField(max_length=16)
+    quantidade = models.DecimalField(max_digits=20, decimal_places=4)
+    realizado = models.DecimalField(max_digits=20, decimal_places=4, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['produto', 'inicio'], name='previsao_produto_inicio')
+        ]

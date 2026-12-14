@@ -133,6 +133,11 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       },
     },
     {
+      id: 'nav-inteligencia', title: 'Inteligência de Compras', subtitle: 'Previsão, reservas e ponto de pedido',
+      icon: FileBarChart, category: 'Navegação',
+      action: () => { navigate('/inteligencia-compras'); onClose() },
+    },
+    {
       id: 'nav-consumo-material',
       title: 'Consumo de Material',
       subtitle: 'Uso em 1, 6 e 12 meses e quanto comprar para 30 dias',

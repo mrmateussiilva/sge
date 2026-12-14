@@ -23,7 +23,7 @@ PREVISTO = 'PREVISTO'  # ainda acima do mínimo, mas acaba antes de a reposiçã
 
 
 def produtos_previstos(excluir_ids=()):
-    """Produtos que acabam antes do prazo de entrega do fornecedor e ainda não têm compra em curso.
+    """Materiais no ponto de pedido ou em risco mesmo com ordens abertas.
 
     Devolve ``[(produto, cobertura_dias, prazo_dias, ruptura)]`` — só os já fora do alerta por mínimo.
     """
@@ -32,7 +32,7 @@ def produtos_previstos(excluir_ids=()):
     return [
         (i.produto, i.cobertura_dias, i.prazo_dias, i.ruptura)
         for i in calcular()['produtos']
-        if i.status == 'urgente' and i.comprar > 0 and i.produto.pk not in excluir_ids
+        if i.status in ('urgente', 'comprar') and i.cobertura_dias is not None and i.produto.pk not in excluir_ids
         and i.produto.quantidade_base > 0
     ]
 
@@ -64,8 +64,12 @@ def montar_mensagem(alertas, sugestoes, previstos=()):
             )
         linhas.append('')
     if previstos:
-        linhas.append('*⏳ Vão acabar antes da reposição*')
-        for p, cobertura, prazo, ruptura in previstos:
+        urgentes = [x for x in previstos if x[1] <= x[2]]
+        planejar = [x for x in previstos if x[1] > x[2]]
+        if urgentes:
+            linhas.append('*⏳ Vão acabar antes da reposição*')
+        sugeridos = {i.produto_id for grupo in sugestoes for i in grupo.itens}
+        for p, cobertura, prazo, ruptura in urgentes:
             detalhe = f'dura ~{int(cobertura)} dias; entrega em {prazo}'
             if ruptura is not None and ruptura.data:
                 detalhe = f'acaba ~{ruptura.data:%d/%m}'
@@ -75,9 +79,15 @@ def montar_mensagem(alertas, sugestoes, previstos=()):
                     detalhe += f'; pedido atrasado {ruptura.atraso_dias} dia(s)'
                 elif ruptura.limite_pedido:
                     detalhe += f'; pedir até {ruptura.limite_pedido:%d/%m}'
+            if p.pk not in sugeridos:
+                detalhe += '. Confira as ordens abertas antes de comprar'
             linhas.append(
                 f'• {p.descricao}: {formatar_quantidade(p.quantidade_base, p.unidade_base_codigo)} ({detalhe})'
             )
+        if planejar:
+            linhas.append('*Ponto de pedido atingido*')
+            for p, cobertura, prazo, _ in planejar:
+                linhas.append(f'• {p.descricao}: cobertura de {int(cobertura)} dias, entrega em {prazo} dias')
         linhas.append('')
     if sugestoes:
         linhas.append('🛒 *Sugestão de compra*')

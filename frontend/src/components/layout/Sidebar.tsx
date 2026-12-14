@@ -16,6 +16,7 @@ import {
   FileText,
   PackageSearch,
   TrendingDown,
+  ShoppingCart,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { Badge } from '@/components/ui/badge'
@@ -60,6 +61,7 @@ export function Sidebar({ className, onCloseMobile }: SidebarProps) {
           badgeVariant: 'warning' as const,
         },
         { to: '/consumo-material', label: 'Consumo de Material', icon: TrendingDown },
+        { to: '/inteligencia-compras', label: 'Inteligência de Compras', icon: ShoppingCart },
         {
           to: '/notas-fiscais',
           label: 'Notas de Entrada (Omie)',

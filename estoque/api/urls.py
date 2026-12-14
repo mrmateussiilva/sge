@@ -5,6 +5,7 @@ from . import (
     auth,
     categorias,
     compras,
+    planejamento,
     consumo,
     consumo_material,
     dashboard,
@@ -47,6 +48,8 @@ urlpatterns = [
     path('movimentacoes/<int:id>/excluir/', views.excluir_movimentacao, name='movimentacoes_excluir'),
 
     # Consumo de material (1/6/12 meses) e compra para 30 dias
+    path('inteligencia-compras/', planejamento.painel, name='inteligencia_compras'),
+    path('inteligencia-compras/<int:id>/', planejamento.configurar, name='planejamento_configurar'),
     path('consumo-material/', consumo_material.consumo_material_api, name='consumo_material'),
 
     # Sugestão de compra (estoque baixo)

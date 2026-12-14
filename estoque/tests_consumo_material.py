@@ -149,10 +149,10 @@ class SugestaoDeComprarTests(TestCase):
         saida(self.prod, '500', 120)    # fora da janela
         item = self.item()
         self.assertEqual(item.media_diaria, Decimal('1.000'))   # 90 / 90
-        # meta = 30 dias × 1/dia = 30; saldo 20 → comprar 10
-        self.assertEqual(item.comprar, Decimal('10.00'))
+        # Saldo 20 acima do ponto de pedido 10, mesmo abaixo do alvo 30.
+        self.assertEqual(item.comprar, Decimal('0.00'))
         self.assertEqual(item.cobertura_dias, Decimal('20.0'))
-        self.assertEqual(item.status, 'comprar')
+        self.assertEqual(item.status, 'ok')
 
     def test_saldo_suficiente_nao_sugere_compra(self):
         Produto.objects.filter(pk=self.prod.pk).update(quantidade_base=Decimal('60'))
@@ -167,19 +167,21 @@ class SugestaoDeComprarTests(TestCase):
         self.assertEqual(self.item().status, 'urgente')
 
     def test_ordem_aberta_abate_a_sugestao(self):
+        Produto.objects.filter(pk=self.prod.pk).update(quantidade_base=Decimal("10"))
         consumo_diario(self.prod)
         ordem = OrdemCompra.objects.create(status='PENDENTE')
-        ItemOrdemCompra.objects.create(ordem=ordem, produto=self.prod, quantidade=Decimal('10'), preco_unitario=Decimal('0'))
+        ItemOrdemCompra.objects.create(ordem=ordem, produto=self.prod, quantidade=Decimal('20'), preco_unitario=Decimal('0'))
         item = self.item()
-        self.assertEqual(item.em_ordem, Decimal('10.00'))
+        self.assertEqual(item.em_ordem, Decimal('20.00'))
         self.assertEqual(item.comprar, Decimal('0.00'))
 
     def test_ordem_cancelada_ou_recebida_nao_abate(self):
+        Produto.objects.filter(pk=self.prod.pk).update(quantidade_base=Decimal("10"))
         consumo_diario(self.prod)
         for status in ('CANCELADA', 'RECEBIDA'):
             ordem = OrdemCompra.objects.create(status=status)
-            ItemOrdemCompra.objects.create(ordem=ordem, produto=self.prod, quantidade=Decimal('10'), preco_unitario=Decimal('0'))
-        self.assertEqual(self.item().comprar, Decimal('10.00'))
+            ItemOrdemCompra.objects.create(ordem=ordem, produto=self.prod, quantidade=Decimal('20'), preco_unitario=Decimal('0'))
+        self.assertEqual(self.item().comprar, Decimal('20.00'))
 
     def test_arredonda_para_rolo_fechado(self):
         rolo = produto('Papel rolo', saldo='0', tipo='PAPEL', metros_por_rolo=Decimal('50'))

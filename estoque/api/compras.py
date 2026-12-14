@@ -61,7 +61,7 @@ def criar_ordem_sugerida_api(request):
         return json_erro('Fornecedor não encontrado.', status=404, codigo='NAO_ENCONTRADO')
 
     with transaction.atomic():
-        # Recalcula dentro da transação: já exclui produtos que ganharam ordem em aberto.
+        # Recalcula dentro da transação: desconta as quantidades já pedidas.
         grupo = next((g for g in gerar_sugestoes() if g.fornecedor_id == fornecedor_id), None)
         if not grupo:
             return json_erro('Não há sugestão de compra para este fornecedor.', status=409, codigo='SEM_SUGESTAO')

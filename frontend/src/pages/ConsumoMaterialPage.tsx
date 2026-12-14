@@ -652,9 +652,8 @@ export function ConsumoMaterialPage() {
           />
         )}
         <p className="text-xs text-muted-foreground">
-          A média por dia usa os últimos {dados?.janela_dias ?? 90} dias de saídas. Ajustes de inventário não contam como
-          consumo. &quot;Comprar&quot; = média por dia × {alvo} dias − saldo − o que já está em ordem de compra aberta,
-          arredondado para rolo ou vidro fechado.
+          A previsão usa até 90 dias de saídas, sem ajustes. Ao atingir o ponto de pedido, a compra considera reservas,
+          ordens abertas, lote mínimo e embalagens. Veja os cálculos em <Link className="underline" to="/inteligencia-compras">Inteligência de Compras</Link>.
         </p>
       </section>
     </div>

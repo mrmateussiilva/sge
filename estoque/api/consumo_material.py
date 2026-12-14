@@ -1,4 +1,6 @@
 """Relatório de consumo de material (1/6/12 meses) e sugestão de compra para 30 dias."""
+from decimal import Decimal
+
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -84,7 +86,7 @@ def consumo_material_api(request):
         produtos=produtos,
         resumo={
             'urgentes': sum(1 for p in produtos if p['status'] == 'urgente'),
-            'a_comprar': sum(1 for p in produtos if p['status'] in ('urgente', 'comprar')),
+            'a_comprar': sum(1 for p in produtos if p['comprar'] > 0),
             'pedido_atrasado': sum(1 for p in produtos if p['comprar'] > 0 and (p['ruptura'] or {}).get('atraso_dias', 0) > 0),
             'consumo_anormal': sum(1 for p in produtos if p['divergencia'] == 'alta'),
         },
@@ -103,6 +105,8 @@ def aplicar_minimo_sugerido_api(request, id):
         item = next((i for i in calcular()['produtos'] if i.produto.pk == produto.pk), None)
         if item is None or item.minimo_sugerido is None:
             return json_erro('Sem histórico de consumo para sugerir um mínimo.', status=409, codigo='SEM_SUGESTAO')
+        if item.minimo_sugerido > Decimal('99999999.99'):
+            return json_erro('O mínimo sugerido excede o limite do cadastro.')
         anterior = produto.estoque_minimo
         produto.estoque_minimo = item.minimo_sugerido
         produto.save(update_fields=['estoque_minimo'])

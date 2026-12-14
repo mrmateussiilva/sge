@@ -44,6 +44,14 @@ if [ "$SGE_ROLE" = "worker" ] || [ "$SGE_ROLE" = "all" ]; then
     ) &
   fi
 
+  # Avaliação semanal independente do canal de notificações.
+  (
+    while true; do
+      sleep 3600
+      uv run python manage.py avaliar_previsoes || echo "[Previsões] Nova tentativa no próximo ciclo."
+    done
+  ) &
+
   # Lembretes de estoque baixo no WhatsApp: a cada STOCK_REMINDER_CHECK_SECONDS verifica se há
   # produto abaixo do mínimo cujo último aviso passou de STOCK_REMINDER_HOURS (padrão 24h).
   if [ "${STOCK_REMINDER_ENABLED:-true}" = "true" ]; then
