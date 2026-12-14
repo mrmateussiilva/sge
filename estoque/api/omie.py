@@ -263,7 +263,7 @@ def consultar_configuracao_omie_api(request):
         app_key_mascarada=app_key_mascarada,
         atualizado_em=cfg.atualizado_em.strftime('%d/%m/%Y %H:%M') if cfg and cfg.atualizado_em else None,
         auto_sync_ativo=cfg.auto_sync_ativo if cfg else True,
-        ultimo_sync_em=cfg.ultimo_sync_em.strftime('%d/%m/%Y %H:%M') if cfg and cfg.ultimo_sync_em else None,
+        ultimo_sync_em=timezone.localtime(cfg.ultimo_sync_em).strftime('%d/%m/%Y %H:%M') if cfg and cfg.ultimo_sync_em else None,
         ultimo_sync_status=cfg.ultimo_sync_status if cfg else '',
         cnpj_proprio=getattr(settings, 'OMIE_CNPJ_PROPRIO', '06098674000157'),
         is_admin=request.user.is_superuser,

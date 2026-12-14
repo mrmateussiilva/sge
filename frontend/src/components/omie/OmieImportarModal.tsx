@@ -238,6 +238,9 @@ export function OmieImportarModal({
       queryClient.invalidateQueries({ queryKey: ['ordens'] })
       queryClient.invalidateQueries({ queryKey: ['produtos'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      for (const key of ['inteligencia', 'reposicao', 'consumo-material']) {
+        queryClient.invalidateQueries({ queryKey: [key] })
+      }
       queryClient.invalidateQueries({ queryKey: ['movimentacoes'] })
       queryClient.invalidateQueries({ queryKey: ['produtos-opcoes'] })
       onSuccess?.()

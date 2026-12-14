@@ -1,922 +1,450 @@
 import { useState } from 'react'
-import { Table, TBody, Td, THead, Th, Tr } from '@/components/ui/table'
-import { useUrlParam } from '@/hooks/useUrlParam'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  FileText,
-  DollarSign,
-  Truck,
-  TrendingUp,
-  Search,
-  RefreshCw,
-  Copy,
-  ChevronDown,
-  ChevronUp,
-  Check,
-  Download,
-  KeyRound,
-  Package,
-  Calendar,
-  AlertCircle,
   BarChart3,
-  CalendarDays,
+  ChevronRight,
+  Download,
+  FileText,
+  List,
+  PackagePlus,
+  RefreshCw,
+  Settings2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/api/client'
+import { useAuth } from '@/hooks/useAuth'
 import { useDebounce } from '@/hooks/useDebounce'
-import { Card, CardContent } from '@/components/ui/card'
+import { useTableState } from '@/hooks/useTableState'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
+import { Select } from '@/components/ui/select'
+import { SearchInput } from '@/components/ui/search-input'
+import { Pagination } from '@/components/ui/pagination'
+import { DataTable, type Column } from '@/components/ui/data-table'
+import { EmptyState, FetchingBar } from '@/components/common/QueryStates'
+import { QueryError } from '@/components/common/QueryError'
 import { OmieConfigModal } from '@/components/omie/OmieConfigModal'
 import { OmieImportarModal } from '@/components/omie/OmieImportarModal'
-import type { OmieNotasResponse, NotaOmie, OmieConfigResponse, OmieSyncResponse, DanfeResponse } from '@/types'
-import { campoCSV } from '@/lib/csv'
+import { AnaliseNotas } from '@/components/omie/AnaliseNotas'
+import { EstadoNota, NotaDetalhes } from '@/components/omie/NotaDetalhes'
+import {
+  dataOrdenavel,
+  exportarCSV,
+  formatarCNPJ,
+  fornecedor,
+  reais,
+  situacao,
+} from '@/components/omie/notas'
+import type { OmieNotasResponse, NotaOmie, OmieConfigResponse, OmieSyncResponse } from '@/types'
 
-const PERIODOS_OPCOES = [
-  { dias: 7, label: '7 dias' },
-  { dias: 15, label: '15 dias' },
-  { dias: 30, label: '30 dias' },
-  { dias: 60, label: '60 dias' },
-  { dias: 90, label: '90 dias' },
-  { dias: 0, label: 'Personalizado' },
-]
-
-function formatarMoeda(val: number | null | undefined): string {
-  if (val === null || val === undefined || isNaN(val)) return 'R$ 0,00'
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val)
-}
-
-function formatarCNPJ(cnpj: string): string {
-  if (!cnpj) return ''
-  const limpo = cnpj.replace(/\D/g, '')
-  if (limpo.length === 14) {
-    return limpo.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+const periodos = [7, 15, 30, 60, 90, 0]
+const filtros = ['Todas', 'Pendentes', 'Importadas', 'Incompletas']
+const tamanho = 15
+function comparar(a: NotaOmie, b: NotaOmie, campo: string) {
+  switch (campo) {
+    case 'valor':
+      return a.valor_total - b.valor_total
+    case 'fornecedor':
+      return fornecedor(a).localeCompare(fornecedor(b), 'pt-BR')
+    case 'numero':
+      return String(a.numero_nfe).localeCompare(String(b.numero_nfe), 'pt-BR', { numeric: true })
+    default:
+      return dataOrdenavel(a.data_emissao).localeCompare(dataOrdenavel(b.data_emissao))
   }
-  return cnpj
 }
-
 export function NotasFiscaisPage() {
-  // Filtros na URL (link compartilhável, sobrevive ao F5)
-  const [diasParam, setDiasParam] = useUrlParam('dias', '30')
-  const [dataInicio, setDataInicio] = useUrlParam('data_inicio')
-  const [dataFim, setDataFim] = useUrlParam('data_fim')
-  const [busca, setBusca] = useUrlParam('busca')
-  const diasSelecionados = Number.isNaN(Number(diasParam)) ? 30 : Number(diasParam)
-  const setDiasSelecionados = (dias: number) => setDiasParam(String(dias))
-  const [abaAtiva, setAbaAtiva] = useState<'lista' | 'graficos'>('lista')
-  const [notasExpandidas, setNotasExpandidas] = useState<Record<number, boolean>>({})
-  const [chaveCopiada, setChaveCopiada] = useState<string | null>(null)
-  const [modalConfigAberto, setModalConfigAberto] = useState(false)
-  const [notaParaImportar, setNotaParaImportar] = useState<NotaOmie | null>(null)
-
-  const queryClient = useQueryClient()
-  const debouncedBusca = useDebounce(busca, 350)
-
-  // Query de configuração da Omie (para status de sync e credenciais)
-  const { data: configData } = useQuery({
+  const { user } = useAuth()
+  const operacional = !!user?.permissoes?.operacional
+  const client = useQueryClient()
+  const { page, setPage, searchParams, update, sort, direction, setSort } = useTableState({
+    defaultSort: 'data',
+    defaultDirection: 'desc',
+  })
+  const [configurar, setConfigurar] = useState(false)
+  const [detalhe, setDetalhe] = useState<NotaOmie | null>(null)
+  const [importar, setImportar] = useState<NotaOmie | null>(null)
+  const busca = searchParams.get('busca') || ''
+  const q = useDebounce(busca.trim(), 350)
+  const diasParam = Number(searchParams.get('dias') ?? 30)
+  const dias = periodos.includes(diasParam) ? diasParam : 30
+  const inicio = searchParams.get('data_inicio') || ''
+  const fim = searchParams.get('data_fim') || ''
+  const personalizado = dias === 0
+  const aviso = personalizado
+    ? !inicio || !fim
+      ? 'Informe as duas datas.'
+      : fim < inicio
+        ? 'A data final deve ser igual ou posterior à inicial.'
+        : ''
+    : ''
+  const filtro = filtros.find((f) => f === searchParams.get('situacao')) || 'Todas'
+  const analise = searchParams.get('aba') === 'analise'
+  const periodo: Record<string, string> = personalizado
+    ? { data_inicio: inicio, data_fim: fim }
+    : { dias: String(dias) }
+  const { data: config } = useQuery({
     queryKey: ['omie-config'],
     queryFn: () => api.get<OmieConfigResponse>('/api/v1/omie/configuracao/'),
-    staleTime: 30_000,
+    staleTime: 30000,
   })
-
-  // Mutation de sincronização manual com a Omie
-  const syncMutation = useMutation({
-    mutationFn: () => {
-      const payload: Record<string, any> = {}
-      if (diasSelecionados > 0) {
-        payload.dias = diasSelecionados
-      } else {
-        if (dataInicio) payload.data_inicio = dataInicio
-        if (dataFim) payload.data_fim = dataFim
-      }
-      return api.post<OmieSyncResponse>('/api/v1/omie/sincronizar/', payload)
-    },
-    onSuccess: (res) => {
-      if (res.ok) {
-        toast.success(res.mensagem || 'Sincronização com a Omie concluída!')
-        queryClient.invalidateQueries({ queryKey: ['omie-notas'] })
-        queryClient.invalidateQueries({ queryKey: ['omie-config'] })
-      } else {
-        toast.error(res.mensagem || 'Erro ao sincronizar com a Omie')
-      }
-    },
-    onError: (err: unknown) => {
-      toast.error(getErrorMessage(err, 'Falha ao sincronizar com a Omie'))
-    },
-  })
-
-  const handleSincronizar = () => {
-    if (syncMutation.isPending || isFetching) return
-    syncMutation.mutate(undefined, {
-      onError: () => {
-        refetch()
-      },
-    })
-  }
-
-  // Query de dados da Omie
-  const {
-    data,
-    isLoading,
-    isFetching,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ['omie-notas', diasSelecionados, dataInicio, dataFim, debouncedBusca],
-    queryFn: async () => {
-      const params = new URLSearchParams()
-      if (diasSelecionados > 0) {
-        params.append('dias', String(diasSelecionados))
-      } else {
-        if (dataInicio) params.append('data_inicio', dataInicio)
-        if (dataFim) params.append('data_fim', dataFim)
-      }
-      if (debouncedBusca.trim()) {
-        params.append('q', debouncedBusca.trim())
-      }
-      return api.get<OmieNotasResponse>(`/api/v1/omie/notas/?${params.toString()}`)
-    },
-    placeholderData: (previousData) => previousData,
-    staleTime: 5 * 60 * 1000,
+  const notasQuery = useQuery({
+    queryKey: ['omie-notas', periodo, q],
+    queryFn: () =>
+      api.get<OmieNotasResponse>(
+        '/api/v1/omie/notas/?' + new URLSearchParams(q ? { ...periodo, q } : periodo),
+      ),
+    placeholderData: keepPreviousData,
+    enabled: !aviso,
+    staleTime: 300000,
     refetchOnWindowFocus: false,
   })
-
-  const notas = data?.notas || []
-  const kpis = data?.kpis || { total_notas: 0, valor_total: 0, fornecedores_ativos: 0, ticket_medio: 0 }
-  const topFornecedores = data?.top_fornecedores || []
-  const timeline = data?.timeline || []
-
-  const toggleExpansao = (id: number) => {
-    setNotasExpandidas((prev) => ({ ...prev, [id]: !prev[id] }))
-  }
-
-  const copiarChave = (chave: string) => {
-    if (!chave) return
-    navigator.clipboard.writeText(chave)
-    setChaveCopiada(chave)
-    toast.success('Chave de acesso copiada!')
-    setTimeout(() => setChaveCopiada(null), 2500)
-  }
-
-  const abrirDanfe = async (nota: NotaOmie) => {
-    if (!nota.chave_nfe && !nota.id_receb) {
-      toast.error('Chave de acesso da NF-e não disponível.')
-      return
-    }
-
-    try {
-      toast.info('Consultando DANFE da nota fiscal...')
-      const res = await api.get<DanfeResponse>(
-        `/api/v1/omie/danfe/?id_receb=${nota.id_receb || ''}&chave=${nota.chave_nfe || ''}`
-      )
-      if (res.ok && res.danfe_url) {
-        window.open(res.danfe_url, '_blank', 'noopener,noreferrer')
+  const sync = useMutation({
+    mutationFn: () =>
+      api.post<OmieSyncResponse>('/api/v1/omie/sincronizar/', personalizado ? periodo : { dias }),
+    onSuccess: (res) => {
+      if (!res.ok) {
+        toast.error(res.mensagem || 'Falha na sincronização.')
         return
       }
-    } catch {
-      if (nota.chave_nfe && nota.chave_nfe.length === 44) {
-        window.open(`https://meudanfe.com.br/ver/${nota.chave_nfe}`, '_blank', 'noopener,noreferrer')
-        return
-      }
-      toast.error('Não foi possível carregar o DANFE desta nota.')
-    }
-  }
-
-  const exportarCSV = () => {
-    if (notas.length === 0) {
-      toast.error('Nenhuma nota disponível para exportar.')
-      return
-    }
-
-    const cabecalho = [
-      'Número NF-e',
-      'Série',
-      'Data Emissão',
-      'Fornecedor',
-      'Razão Social',
-      'CNPJ',
-      'Valor Total (R$)',
-      'Etapa Omie',
-      'Chave de Acesso',
-    ].join(';')
-
-    const linhas = notas.map((n) =>
-      [
-        campoCSV(n.numero_nfe),
-        campoCSV(n.serie),
-        campoCSV(n.data_emissao),
-        campoCSV(n.fornecedor_nome),
-        campoCSV(n.fornecedor_razao),
-        campoCSV(n.fornecedor_cnpj),
-        // Valor monetário é número gerado aqui (pode ser negativo): não recebe apóstrofo.
-        `"${(n.valor_total || 0).toFixed(2).replace('.', ',')}"`,
-        campoCSV(n.etapa),
-        campoCSV(n.chave_nfe),
-      ].join(';')
-    )
-
-    const conteudoCSV = '\uFEFF' + [cabecalho, ...linhas].join('\r\n')
-    const blob = new Blob([conteudoCSV], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `notas_fornecedores_omie_${new Date().toISOString().slice(0, 10)}.csv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-    toast.success('Exportação CSV gerada com sucesso!')
-  }
-
-  // Valores máximos para escala dos gráficos
-  const maxVolumeDiario = data?.timeline && data.timeline.length > 0
-    ? Math.max(...data.timeline.map((t) => t.total), 1)
-    : 1
-
-  const maxTopFornecedor = data?.top_fornecedores && data.top_fornecedores.length > 0
-    ? Math.max(...data.top_fornecedores.map((f) => f.total), 1)
-    : 1
-
-  return (
-    <div className="space-y-6 pb-12">
-      {/* Cabeçalho da Página */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-            <FileText className="w-6 h-6 text-primary" />
-            Notas Fiscais de Entrada
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Notas de fornecedores (NF-e Modelo 55) sincronizadas automaticamente da Omie e SEFAZ.
+      toast.success(res.mensagem || 'Notas sincronizadas.')
+      for (const key of ['omie-notas', 'omie-config']) void client.invalidateQueries({ queryKey: [key] })
+    },
+    onError: (e) => toast.error(getErrorMessage(e, 'Falha ao sincronizar com a Omie.')),
+  })
+  const atualizando = notasQuery.isFetching || sync.isPending || q !== busca.trim()
+  const todas = aviso ? [] : (notasQuery.data?.notas ?? [])
+  const contagens = filtros.map((_, i) =>
+    i ? todas.filter((n) => situacao(n) + 's' === filtros[i]).length : todas.length,
+  )
+  const notas = todas
+    .filter((n) => filtro === 'Todas' || situacao(n) + 's' === filtro)
+    .sort((a, b) => (direction === 'asc' ? 1 : -1) * comparar(a, b, sort))
+  const total = notas.reduce((a, n) => a + Math.round(n.valor_total * 100), 0) / 100
+  const fornecedores = new Set(
+    notas.map((n) => n.fornecedor_cnpj || n.fornecedor_nome || n.fornecedor_razao).filter(Boolean),
+  ).size
+  const paginas = Math.max(1, Math.ceil(notas.length / tamanho))
+  const pagina = Math.min(paginas, page)
+  const limpar = () =>
+    update({
+      dias: null,
+      data_inicio: null,
+      data_fim: null,
+      busca: null,
+      situacao: null,
+      sort: null,
+      direction: null,
+    })
+  const colunas: Column<NotaOmie>[] = [
+    {
+      key: 'numero',
+      header: 'NF-e',
+      sortKey: 'numero',
+      mobile: 'primary',
+      cell: (n) => (
+        <div className="whitespace-nowrap">
+          <span className="font-semibold text-primary">{n.numero_nfe || 'S/N'}</span>
+          <div className="text-xs text-muted-foreground">Série {n.serie || '—'}</div>
+        </div>
+      ),
+      mobileCell: (n) => (
+        <div className="flex justify-between gap-2">
+          <span>
+            NF-e {n.numero_nfe || 'S/N'} · Série {n.serie || '—'}
+          </span>
+          <EstadoNota nota={n} />
+        </div>
+      ),
+    },
+    {
+      key: 'fornecedor',
+      header: 'Fornecedor',
+      sortKey: 'fornecedor',
+      mobile: 'primary',
+      cell: (n) => (
+        <div className="md:max-w-[18vw] xl:max-w-[22vw]">
+          <p className="truncate font-medium" title={fornecedor(n)}>
+            {fornecedor(n)}
           </p>
+          <p className="text-xs text-muted-foreground tabular-nums">{formatarCNPJ(n.fornecedor_cnpj)}</p>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {configData?.ultimo_sync_em && (
-            <div className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-medium bg-muted/60 text-muted-foreground border border-border/60">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  configData.ultimo_sync_status === 'SUCESSO'
-                    ? 'bg-emerald-500 shadow-xs shadow-emerald-500/50'
-                    : 'bg-destructive'
-                }`}
-              />
-              <span>
-                Sync: {new Date(configData.ultimo_sync_em).toLocaleString('pt-BR', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
-            </div>
-          )}
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setModalConfigAberto(true)}
-            className="gap-1.5"
-          >
-            <KeyRound className="w-4 h-4 text-muted-foreground" />
-            Configurar Omie
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={exportarCSV}
-            disabled={notas.length === 0}
-            className="gap-1.5"
-          >
-            <Download className="w-4 h-4" />
-            Exportar CSV
-          </Button>
-
-          <Button
-            variant="default"
-            size="sm"
-            onClick={handleSincronizar}
-            disabled={isFetching || syncMutation.isPending}
-            className="gap-1.5"
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${isFetching || syncMutation.isPending ? 'animate-spin' : ''}`}
-            />
-            {syncMutation.isPending ? 'Sincronizando...' : 'Sincronizar'}
-          </Button>
-        </div>
-      </div>
-
-      {/* Alerta de Erro caso a API falhe */}
-      {error && (
-        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="font-semibold">Erro ao consultar a API da Omie</p>
-            <p className="text-xs text-destructive/80">
-              {getErrorMessage(error, 'Verifique se as credenciais do aplicativo Omie estão corretas.')}
-            </p>
+      ),
+    },
+    {
+      key: 'data',
+      header: 'Emissão',
+      sortKey: 'data',
+      mobileCell: (n) => (
+        <span>
+          {n.data_emissao} · {n.itens?.length ?? 0} {n.itens?.length === 1 ? 'item' : 'itens'}
+        </span>
+      ),
+      cell: (n) => <span className="tabular-nums">{n.data_emissao || '—'}</span>,
+    },
+    {
+      key: 'itens',
+      header: 'Itens',
+      mobile: 'hidden',
+      numeric: true,
+      className: 'hidden xl:table-cell',
+      cell: (n) => n.itens?.length ?? 0,
+    },
+    {
+      key: 'valor',
+      header: 'Total',
+      sortKey: 'valor',
+      numeric: true,
+      cell: (n) => (
+        <span className="valor-sensivel font-semibold whitespace-nowrap">{reais(n.valor_total)}</span>
+      ),
+    },
+    { key: 'situacao', header: 'Estoque', mobile: 'hidden', cell: (n) => <EstadoNota nota={n} /> },
+    {
+      key: 'acoes',
+      header: <span className="sr-only">Ações</span>,
+      align: 'right',
+      mobile: 'actions',
+      cell: (n) => (
+        <div className="flex items-center justify-end gap-1">
+          {operacional && situacao(n) === 'Pendente' && (
             <Button
+              disabled={atualizando}
               variant="outline"
               size="sm"
-              onClick={() => setModalConfigAberto(true)}
-              className="mt-2 text-xs h-7"
+              onClick={() => setImportar(n)}
+              aria-label={'Importar NF-e ' + n.numero_nfe}
             >
-              Abrir Configurações
+              <PackagePlus />
+              <span className="md:hidden xl:inline">Importar</span>
             </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="md:px-1"
+            aria-label={'Ver detalhes da NF-e ' + n.numero_nfe}
+            onClick={() => setDetalhe(n)}
+          >
+            <span className="md:hidden">Detalhes</span>
+            <ChevronRight />
+          </Button>
+        </div>
+      ),
+    },
+  ]
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Notas fiscais de entrada</h1>
+          <p className="mt-1 text-xs text-muted-foreground" title={config?.ultimo_sync_status}>
+            Omie ·{' '}
+            {config?.ultimo_sync_em
+              ? 'Última sincronização em ' + config.ultimo_sync_em
+              : config?.configurado === false
+                ? 'Integração não configurada'
+                : 'NF-e de fornecedores'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {config?.is_admin && (
+            <Button
+              variant="outline"
+              size="icon"
+              title="Configurar Omie"
+              aria-label="Configurar Omie"
+              onClick={() => setConfigurar(true)}
+            >
+              <Settings2 />
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            aria-label="Exportar CSV"
+            disabled={!notas.length || atualizando}
+            onClick={() => exportarCSV(notas)}
+          >
+            <Download />
+            <span className="hidden sm:inline">Exportar</span> CSV
+          </Button>
+          {operacional && (
+            <Button
+              disabled={atualizando || !!aviso || config?.configurado === false}
+              onClick={() => sync.mutate()}
+            >
+              <RefreshCw className={sync.isPending ? 'animate-spin' : ''} />
+              {sync.isPending ? 'Sincronizando…' : 'Sincronizar'}
+            </Button>
+          )}
+        </div>
+      </header>
+      <section className="rounded-xl border bg-card shadow-sm overflow-hidden">
+        <div className="flex flex-wrap gap-2 items-center p-4">
+          <SearchInput
+            wrapperClassName="basis-full min-w-0 sm:flex-1 sm:min-w-[16rem]"
+            aria-label="Buscar notas fiscais"
+            placeholder="NF-e, fornecedor, produto"
+            title="Busque também por CNPJ, chave de acesso ou código do produto"
+            value={busca}
+            onChange={(e) => update({ busca: e.target.value })}
+          />
+          <Select
+            wrapperClassName="w-auto max-sm:flex-1 max-sm:min-w-0"
+            className="max-sm:text-xs max-sm:px-2 max-sm:pr-6"
+            aria-label="Período"
+            value={dias}
+            onChange={(e) => update({ dias: e.target.value })}
+          >
+            {periodos.map((d) => (
+              <option key={d} value={d}>
+                {d ? 'Últimos ' + d + ' dias' : 'Personalizado'}
+              </option>
+            ))}
+          </Select>
+          <div className="flex items-center rounded-lg bg-muted p-1">
+            {['Notas', 'Análise'].map((nome, i) => (
+              <button
+                key={nome}
+                aria-pressed={analise === !!i}
+                onClick={() => update({ aba: i ? 'analise' : null }, { keepPage: true })}
+                className="flex min-h-8 items-center gap-1.5 rounded-md px-1.5 sm:px-3 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+              >
+                {i ? (
+                  <BarChart3 size={15} className="hidden min-[400px]:block" />
+                ) : (
+                  <List size={15} className="hidden min-[400px]:block" />
+                )}
+                {nome}
+              </button>
+            ))}
           </div>
         </div>
-      )}
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-card border-border/80 shadow-xs hover:border-border transition-all">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Total de NF-e
+        {personalizado && (
+          <div className="px-4 pb-3 flex flex-wrap gap-3 text-xs items-end">
+            <label>
+              De
+              <Input type="date" value={inicio} onChange={(e) => update({ data_inicio: e.target.value })} />
+            </label>
+            <label>
+              Até
+              <Input type="date" value={fim} onChange={(e) => update({ data_fim: e.target.value })} />
+            </label>
+            {aviso && (
+              <p role="alert" className="pb-2 text-muted-foreground">
+                {aviso}
               </p>
-              <h3 className="text-2xl font-bold text-foreground mt-1">
-                {kpis.total_notas}
-              </h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                No período selecionado
-              </p>
-            </div>
-            <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-              <FileText className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-card border-border/80 shadow-xs hover:border-border transition-all">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Volume Comprado
-              </p>
-              <h3 className="text-2xl font-bold text-emerald-500 mt-1">
-                {formatarMoeda(kpis.valor_total)}
-              </h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Total de insumos e matérias-primas
-              </p>
-            </div>
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
-              <DollarSign className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-card border-border/80 shadow-xs hover:border-border transition-all">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Fornecedores Ativos
-              </p>
-              <h3 className="text-2xl font-bold text-cyan-500 mt-1">
-                {kpis.fornecedores_ativos}
-              </h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Emitentes com notas no período
-              </p>
-            </div>
-            <div className="w-11 h-11 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyan-500">
-              <Truck className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-card border-border/80 shadow-xs hover:border-border transition-all">
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Ticket Médio / NF
-              </p>
-              <h3 className="text-2xl font-bold text-amber-500 mt-1">
-                {formatarMoeda(kpis.ticket_medio)}
-              </h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Média por documento fiscal
-              </p>
-            </div>
-            <div className="w-11 h-11 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Barra de Filtros e Busca */}
-      <Card className="border-border/80">
-        <CardContent className="p-4 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            {/* Seletor de Período em Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-medium text-muted-foreground mr-1 flex items-center gap-1">
-                <CalendarDays className="w-3.5 h-3.5" />
-                Período:
+            )}
+          </div>
+        )}
+        <div className="grid grid-cols-2 sm:flex sm:gap-4 px-3 sm:px-4 border-t bg-muted/20">
+          {filtros.map((f, i) => (
+            <button
+              key={f}
+              aria-pressed={filtro === f}
+              aria-label={notasQuery.isLoading ? f : f + " " + contagens[i]}
+              onClick={() => update({ situacao: i ? f : null })}
+              className="inline-flex items-center justify-between gap-1 px-2 sm:px-0 sm:gap-2 border-b-2 border-transparent py-2 sm:py-3 text-xs sm:text-sm font-medium text-muted-foreground aria-pressed:text-primary aria-pressed:border-primary hover:text-foreground"
+            >
+              {f}
+              <span
+                className={
+                  'text-xs tabular-nums rounded-full px-2 py-0.5 ' +
+                  (i === 1 && contagens[i]
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                    : 'bg-muted')
+                }
+              >
+                {notasQuery.isLoading ? '…' : contagens[i]}
               </span>
-              {PERIODOS_OPCOES.map((p) => {
-                const ativo = diasSelecionados === p.dias
-                return (
-                  <button
-                    key={p.label}
-                    onClick={() => setDiasSelecionados(p.dias)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${
-                      ativo
-                        ? 'bg-primary text-primary-foreground shadow-xs'
-                        : 'bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Alternador de Visualização (Lista vs Gráficos) */}
-            <div className="flex items-center gap-1 bg-muted/60 p-0.5 rounded-lg border border-border/60 self-start lg:self-auto">
-              <button
-                onClick={() => setAbaAtiva('lista')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                  abaAtiva === 'lista'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Lista de Notas ({notas.length})
-              </button>
-              <button
-                onClick={() => setAbaAtiva('graficos')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
-                  abaAtiva === 'graficos'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5" />
-                Análise Gráfica
-              </button>
-            </div>
-          </div>
-
-          {/* Datas personalizadas se selecionado */}
-          {diasSelecionados === 0 && (
-            <div className="pt-2 border-t border-border flex items-center gap-3 flex-wrap text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-muted-foreground">De:</span>
-                <Input
-                  type="date"
-                  value={dataInicio}
-                  onChange={(e) => setDataInicio(e.target.value)}
-                  className="w-40 h-8 text-xs"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-muted-foreground">Até:</span>
-                <Input
-                  type="date"
-                  value={dataFim}
-                  onChange={(e) => setDataFim(e.target.value)}
-                  className="w-40 h-8 text-xs"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Campo de Busca Rápida */}
-          <div className="pt-1">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <Input
-                type="text"
-                aria-label="Buscar notas fiscais"
-                placeholder="Buscar por Fornecedor, Razão Social, CNPJ, Número da NF-e, Chave de Acesso ou Produto..."
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                className="pl-9 pr-8"
-              />
-              {busca && (
-                <button
-                  onClick={() => setBusca('')}
-                  aria-label="Limpar busca"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Conteúdo Principal: Aba Lista ou Gráficos */}
-      {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="h-28 animate-pulse bg-muted/40" />
+            </button>
           ))}
         </div>
-      ) : abaAtiva === 'graficos' ? (
-        /* ABA GRÁFICOS & ANÁLISE */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Top Fornecedores */}
-          <Card>
-            <CardContent className="p-6">
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-4">
-                <Truck className="w-4 h-4 text-primary" />
-                Top Fornecedores por Valor Total
-              </h3>
-
-              {topFornecedores.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-8 text-center">
-                  Sem movimentações no período.
-                </p>
-              ) : (
-                <div className="space-y-4">
-                  {topFornecedores.map((f, idx) => {
-                    const perc = Math.round((f.total / maxTopFornecedor) * 100)
-                    return (
-                      <div key={f.nome} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-foreground truncate max-w-[260px]">
-                            {idx + 1}. {f.nome}
-                          </span>
-                          <span className="font-bold text-foreground">
-                            {formatarMoeda(f.total)}
-                          </span>
-                        </div>
-                        <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-                          <div
-                            className="bg-primary h-full rounded-full transition-all duration-500"
-                            style={{ width: `${Math.max(perc, 3)}%` }}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Timeline Diária de Compras */}
-          <Card>
-            <CardContent className="p-6">
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-4">
-                <Calendar className="w-4 h-4 text-cyan-500" />
-                Evolução Diária de Compras (R$)
-              </h3>
-
-              {timeline.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-8 text-center">
-                  Sem movimentações no período.
-                </p>
-              ) : (
-                <div className="h-60 flex items-end gap-2 pt-6 pb-2 border-b border-border overflow-x-auto">
-                  {timeline.map((p) => {
-                    const altura = Math.round((p.total / maxVolumeDiario) * 100)
-                    return (
-                      <div
-                        key={p.data}
-                        className="flex-1 min-w-[36px] flex flex-col items-center h-full justify-end group relative"
-                      >
-                        {/* Tooltip */}
-                        <div className="absolute -top-10 opacity-0 group-hover:opacity-100 transition-opacity bg-popover text-popover-foreground text-[10px] py-1 px-2 rounded-md shadow-lg border border-border pointer-events-none z-20 whitespace-nowrap">
-                          <p className="font-bold">{p.data}</p>
-                          <p className="text-cyan-400 font-semibold">{formatarMoeda(p.total)}</p>
-                        </div>
-
-                        {/* Barra */}
-                        <div
-                          style={{ height: `${Math.max(altura, 4)}%` }}
-                          className="w-full bg-cyan-500 hover:bg-cyan-400 rounded-t-sm transition-all duration-300"
-                        />
-                        <span className="text-[10px] text-muted-foreground mt-2 truncate max-w-full">
-                          {p.data.slice(0, 5)}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      ) : (
-        /* ABA LISTA DE NOTAS */
-        <div className="space-y-3">
-          {notas.length === 0 ? (
-            <Card className="border-dashed">
-              <CardContent className="py-12 text-center space-y-3">
-                <Package className="w-10 h-10 text-muted-foreground/60 mx-auto" />
-                <h3 className="text-base font-semibold text-foreground">
-                  Nenhuma nota fiscal encontrada
-                </h3>
-                <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                  {busca
-                    ? 'Nenhum resultado corresponde aos termos da pesquisa. Tente buscar por outros termos ou limpe o filtro.'
-                    : 'Não foram encontradas NF-e Modelo 55 para o período selecionado.'}
-                </p>
-                {busca && (
-                  <Button variant="outline" size="sm" onClick={() => setBusca('')}>
-                    Limpar pesquisa
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+        <FetchingBar active={atualizando} />
+        {!aviso &&
+          (notasQuery.isError ? (
+            <QueryError error={notasQuery.error} onRetry={() => notasQuery.refetch()} />
           ) : (
-            notas.map((nota) => {
-              const expandida = Boolean(notasExpandidas[nota.id_receb])
-              const temItens = nota.itens && nota.itens.length > 0
-              const temParcelas = nota.parcelas && nota.parcelas.length > 0
-
-              return (
-                <Card
-                  key={nota.id_receb || nota.chave_nfe}
-                  className="border-border/80 hover:border-primary/40 transition-colors"
-                >
-                  <CardContent className="p-4 sm:p-5 space-y-4">
-                    {/* Linha Principal do Cabeçalho da Nota */}
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                      {/* Identificação Fornecedor & NF */}
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-base font-bold text-foreground">
-                            NF-e nº {nota.numero_nfe || 'S/N'}
-                          </span>
-                          {nota.serie && (
-                            <Badge variant="outline" className="text-[10px] py-0">
-                              Série {nota.serie}
-                            </Badge>
-                          )}
-                          <Badge variant="secondary" className="text-[10px] py-0 bg-primary/10 text-primary">
-                            Modelo 55
-                          </Badge>
-                          {nota.ja_importada && (
-                            <Badge variant="success" className="text-[10px] py-0">
-                              Importada no SGE
-                            </Badge>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
-                          <span className="font-semibold text-foreground">
-                            {nota.fornecedor_nome || nota.fornecedor_razao || 'Fornecedor não identificado'}
-                          </span>
-                          {nota.fornecedor_razao && nota.fornecedor_razao !== nota.fornecedor_nome && (
-                            <span className="text-muted-foreground hidden sm:inline">
-                              ({nota.fornecedor_razao})
-                            </span>
-                          )}
-                          {nota.fornecedor_cnpj && (
-                            <span className="font-mono text-muted-foreground">
-                              • CNPJ: {formatarCNPJ(nota.fornecedor_cnpj)}
-                            </span>
-                          )}
-                          <span className="text-muted-foreground">
-                            • Emissão: <strong className="text-foreground">{nota.data_emissao}</strong>
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Valor Total & Ações Rápidas */}
-                      <div className="flex items-center justify-between md:justify-end gap-3 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-border">
-                        <div className="text-left md:text-right">
-                          <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">
-                            Valor Total
-                          </p>
-                          <p className="text-lg font-extrabold text-primary">
-                            {formatarMoeda(nota.valor_total)}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {/* Botão Importar p/ Estoque */}
-                          {!nota.ja_importada && temItens && (
-                            <Button
-                              size="sm"
-                              onClick={() => setNotaParaImportar(nota)}
-                              className="h-8 text-xs gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-xs"
-                            >
-                              <Package className="w-3.5 h-3.5" />
-                              Importar p/ Estoque
-                            </Button>
-                          )}
-
-                          {/* Botão Ver DANFE (PDF) */}
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => abrirDanfe(nota)}
-                            title="Visualizar DANFE (PDF da NF-e)"
-                            aria-label="Visualizar DANFE (PDF da NF-e)"
-                            className="gap-1.5"
-                          >
-                            <FileText className="w-4 h-4 text-primary" />
-                            <span className="hidden sm:inline font-medium">DANFE</span>
-                          </Button>
-
-                          {/* Botão Copiar Chave */}
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            onClick={() => copiarChave(nota.chave_nfe)}
-                            title="Copiar Chave de Acesso (44 dígitos)"
-                            aria-label="Copiar chave de acesso (44 dígitos)"
-                            className="h-8 w-8"
-                          >
-                            {chaveCopiada === nota.chave_nfe ? (
-                              <Check className="w-4 h-4 text-emerald-500" />
-                            ) : (
-                              <Copy className="w-4 h-4" />
-                            )}
-                          </Button>
-
-                          {/* Botão Expandir / Recolher */}
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => toggleExpansao(nota.id_receb)}
-                            aria-expanded={expandida}
-                            className="gap-1"
-                          >
-                            <span>{temItens ? `${nota.itens.length} itens` : 'Detalhes'}</span>
-                            {expandida ? (
-                              <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
-                            ) : (
-                              <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
-                            )}
-                          </Button>
-                        </div>
-                      </div>
+            <>
+              {!notasQuery.isLoading && !!notas.length && (
+                <dl className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 border-b px-4 py-3 sm:px-5 sm:py-4 tabular-nums">
+                  {['Valor das notas', 'Notas fiscais', 'Fornecedores', 'Média por nota'].map((label, i) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      <dd
+                        className={
+                          'mt-1 text-lg font-semibold tracking-tight break-words ' +
+                          (i === 0 || i === 3 ? 'valor-sensivel ' : '') +
+                          (i === 0 ? 'text-primary' : '')
+                        }
+                      >
+                        {[reais(total), notas.length, fornecedores, reais(total / notas.length)][i]}
+                      </dd>
                     </div>
-
-                    {/* Detalhes Expansíveis */}
-                    {expandida && (
-                      <div className="pt-4 border-t border-border space-y-4 animate-in fade-in-50 duration-200">
-                        {/* Banner de Ação de Importação se não importada */}
-                        {!nota.ja_importada && temItens && (
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-primary/5 border border-primary/20">
-                            <div className="flex items-center gap-2">
-                              <Package className="w-4 h-4 text-primary shrink-0" />
-                              <span className="text-xs text-foreground">
-                                Esta nota possui <strong>{nota.itens.length}</strong> produto(s) faturados. Você pode mesclá-los com produtos existentes ou cadastrar novos insumos.
-                              </span>
-                            </div>
-                            <Button
-                              size="sm"
-                              onClick={() => setNotaParaImportar(nota)}
-                              className="h-7 text-xs gap-1.5 shrink-0"
-                            >
-                              <Package className="w-3 h-3" />
-                              Importar & Conciliar Itens
-                            </Button>
-                          </div>
-                        )}
-                        {/* Chave de Acesso em Bloco Monospace */}
-                        {nota.chave_nfe && (
-                          <div className="p-2.5 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-3 text-xs">
-                            <div className="truncate">
-                              <span className="font-semibold text-muted-foreground mr-2">Chave SEFAZ:</span>
-                              <code className="font-mono text-foreground tracking-tight select-all">
-                                {nota.chave_nfe}
-                              </code>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => abrirDanfe(nota)}
-                                className="h-6 text-[11px] gap-1"
-                              >
-                                <FileText className="w-3 h-3 text-primary" />
-                                Ver DANFE
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => copiarChave(nota.chave_nfe)}
-                                className="h-6 text-[11px] gap-1 shrink-0"
-                              >
-                                <Copy className="w-3 h-3" />
-                                Copiar
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Tabela de Produtos / Itens da NF */}
-                        {temItens ? (
-                          <div className="space-y-2">
-                            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                              <Package className="w-3.5 h-3.5 text-primary" />
-                              Itens da Nota ({nota.itens.length})
-                            </h4>
-
-                            <div className="border border-border rounded-xl overflow-hidden overflow-x-auto">
-                              <Table aria-label={`Itens da NF-e ${nota.numero_nfe || ''}`.trim()} className="text-xs">
-                                <THead>
-                                  <tr>
-                                    <Th className="py-2.5 px-3">Código</Th>
-                                    <Th className="py-2.5 px-3">Descrição do Insumo / Produto</Th>
-                                    <Th className="py-2.5 px-2">NCM</Th>
-                                    <Th className="py-2.5 px-2">CFOP</Th>
-                                    <Th className="py-2.5 px-3" align="right">Qtd</Th>
-                                    <Th className="py-2.5 px-2">UN</Th>
-                                    <Th className="py-2.5 px-3" align="right">Preço Unit.</Th>
-                                    <Th className="py-2.5 px-3" align="right">Total Item</Th>
-                                  </tr>
-                                </THead>
-                                <TBody>
-                                  {nota.itens.map((it, idx) => (
-                                    <Tr key={`${it.codigo_produto}-${idx}`}>
-                                      <Td className="py-2 px-3 font-mono text-muted-foreground">
-                                        {it.codigo_produto || '-'}
-                                      </Td>
-                                      <Td className="py-2 px-3 font-medium text-foreground max-w-[280px] truncate">
-                                        {it.descricao || 'Item sem descrição'}
-                                      </Td>
-                                      <Td className="py-2 px-2 font-mono text-muted-foreground">{it.ncm || '-'}</Td>
-                                      <Td className="py-2 px-2 font-mono text-muted-foreground">{it.cfop || '-'}</Td>
-                                      <Td numeric className="py-2 px-3 font-semibold text-foreground">
-                                        {it.quantidade}
-                                      </Td>
-                                      <Td className="py-2 px-2 text-muted-foreground">{it.unidade || 'UN'}</Td>
-                                      <Td numeric className="py-2 px-3 text-muted-foreground">
-                                        {formatarMoeda(it.preco_unitario)}
-                                      </Td>
-                                      <Td numeric className="py-2 px-3 font-bold text-foreground">
-                                        {formatarMoeda(it.valor_total)}
-                                      </Td>
-                                    </Tr>
-                                  ))}
-                                </TBody>
-                              </Table>
-                            </div>
-                          </div>
-                        ) : (
-                          <p className="text-xs text-muted-foreground py-2 italic">
-                            Detalhes dos produtos não retornados pela Omie nesta consulta.
-                          </p>
-                        )}
-
-                        {/* Condições de Pagamento / Parcelas */}
-                        {temParcelas && (
-                          <div className="space-y-2 pt-1">
-                            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                              <Calendar className="w-3.5 h-3.5 text-cyan-500" />
-                              Vencimentos & Parcelas ({nota.parcelas.length})
-                            </h4>
-
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {nota.parcelas.map((p) => (
-                                <div
-                                  key={p.sequencia}
-                                  className="px-3 py-1.5 rounded-lg border border-border bg-muted/30 text-xs flex items-center gap-2"
-                                >
-                                  <span className="text-muted-foreground font-medium">
-                                    {p.sequencia}ª:
-                                  </span>
-                                  <span className="text-foreground">
-                                    Venc. {p.vencimento || 'A vencer'}
-                                  </span>
-                                  <strong className="text-primary font-bold">
-                                    {formatarMoeda(p.valor)}
-                                  </strong>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              )
-            })
-          )}
-        </div>
+                  ))}
+                </dl>
+              )}
+              {analise && notas.length > 0 ? (
+                <AnaliseNotas notas={notas} />
+              ) : (
+                <DataTable
+                  columns={colunas}
+                  rows={notas.slice((pagina - 1) * tamanho, pagina * tamanho)}
+                  ariaLabel="Notas fiscais"
+                  rowKey={(n) =>
+                    n.id_receb || n.chave_nfe || [n.numero_nfe, n.serie, n.fornecedor_cnpj].join('-')
+                  }
+                  sort={sort}
+                  direction={direction}
+                  onSort={setSort}
+                  onRowClick={setDetalhe}
+                  loading={notasQuery.isLoading}
+                  empty={
+                    <EmptyState
+                      icon={FileText}
+                      title="Nenhuma nota encontrada"
+                      description="Confira o período, a busca e a situação selecionada."
+                      action={
+                        <Button variant="outline" size="sm" onClick={limpar}>
+                          Limpar filtros
+                        </Button>
+                      }
+                    />
+                  }
+                />
+              )}
+            </>
+          ))}
+      </section>
+      {!analise && (
+        <Pagination
+          rotulo="notas"
+          onPage={setPage}
+          paginacao={{
+            pagina_atual: pagina,
+            total_paginas: paginas,
+            total_itens: notas.length,
+            tem_proxima: pagina < paginas,
+            tem_anterior: pagina > 1,
+            itens_por_pagina: tamanho,
+          }}
+        />
       )}
-
-      {/* Modal de Configuração de Credenciais Omie */}
-      <OmieConfigModal
-        isOpen={modalConfigAberto}
-        onClose={() => setModalConfigAberto(false)}
-      />
-
-      {/* Modal de Importação e Conciliação de NF-e */}
-      <OmieImportarModal
-        nota={notaParaImportar}
-        isOpen={Boolean(notaParaImportar)}
-        onClose={() => setNotaParaImportar(null)}
-      />
+      {detalhe && (
+        <NotaDetalhes
+          nota={detalhe}
+          fechar={() => setDetalhe(null)}
+          importar={
+            operacional && !atualizando
+              ? () => {
+                  setImportar(detalhe)
+                  setDetalhe(null)
+                }
+              : undefined
+          }
+        />
+      )}
+      {configurar && <OmieConfigModal isOpen onClose={() => setConfigurar(false)} />}
+      {importar && <OmieImportarModal nota={importar} isOpen onClose={() => setImportar(null)} />}
     </div>
   )
 }

@@ -304,6 +304,15 @@ class OmieAPITestCase(TestCase):
         self.assertEqual(resp_notas.status_code, 200)
         self.assertEqual(mock_listar.call_count, 1)
 
+    def test_horario_da_sincronizacao_em_sao_paulo(self):
+        from datetime import datetime, UTC
+
+        self.client.force_login(self.user)
+        ConfiguracaoOmie.objects.get_or_create(pk=1)
+        ConfiguracaoOmie.objects.filter(pk=1).update(ultimo_sync_em=datetime(2026, 12, 15, 1, 5, tzinfo=UTC))
+        dados = self.client.get(reverse("api_v1:omie_configuracao")).json()
+        self.assertEqual(dados["ultimo_sync_em"], "14/12/2026 22:05")
+
     def test_consultar_e_salvar_configuracao_omie(self):
         # Usuário comum não pode salvar configuração
         self.client.force_login(self.user)

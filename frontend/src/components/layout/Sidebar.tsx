@@ -64,7 +64,7 @@ export function Sidebar({ className, onCloseMobile }: SidebarProps) {
         { to: '/inteligencia-compras', label: 'Inteligência de Compras', icon: ShoppingCart },
         {
           to: '/notas-fiscais',
-          label: 'Notas de Entrada (Omie)',
+          label: 'Notas fiscais',
           icon: FileText,
         },
       ],
