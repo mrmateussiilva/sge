@@ -281,12 +281,12 @@ export function ProdutosPage() {
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Catálogo de Produtos</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-xl font-bold tracking-tight">Catálogo de Produtos</h1>
+          <p className="hidden md:block text-xs text-muted-foreground">
             Gerencie saldos em unidade base, preços e reposição de estoque.
           </p>
         </div>
@@ -303,7 +303,7 @@ export function ProdutosPage() {
             key={tab.key}
             onClick={() => update({ aba: tab.key })}
             aria-pressed={aba === tab.key}
-            className={`flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap ${
+            className={`flex items-center gap-2 px-3 py-1.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap ${
               aba === tab.key
                 ? 'border-primary text-primary font-semibold'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -346,9 +346,9 @@ export function ProdutosPage() {
       </div>
 
       {/* Search and Filters Bar */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap sm:items-center gap-2">
         <SearchInput
-          wrapperClassName="flex-1"
+          wrapperClassName="flex-1 min-w-[16rem]"
           placeholder="Buscar por descrição ou fornecedor..."
           value={busca.value}
           aria-label="Buscar produtos"
@@ -377,35 +377,23 @@ export function ProdutosPage() {
             </button>
           ))}
         </div>
-      </div>
-
-      {/* Resumo da Listagem */}
       {data?.resumo && (
-        <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-2.5 bg-muted/30 rounded-lg border border-border text-xs text-muted-foreground">
-          <div className="flex items-center gap-4">
-            <span>
-              Total nesta aba: <strong>{data.resumo.total_itens}</strong> item(ns)
-            </span>
-            <span className="hidden sm:inline">•</span>
-            <span className="hidden sm:inline">
-              Valor imobilizado: <strong className="valor-sensivel text-foreground">{data.resumo.valor_custo_formatado}</strong>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {data.resumo.baixos > 0 && (
-              <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                {data.resumo.baixos} baixo(s)
-              </span>
-            )}
-            {data.resumo.zerados > 0 && (
-              <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                {data.resumo.zerados} zerado(s)
-              </span>
-            )}
-          </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground lg:ml-auto lg:pl-3">
+          <span>
+            <strong>{data.resumo.total_itens}</strong> item(ns)
+          </span>
+          <span className="hidden sm:inline">
+            Imobilizado: <strong className="valor-sensivel text-foreground">{data.resumo.valor_custo_formatado}</strong>
+          </span>
+          {data.resumo.baixos > 0 && (
+            <span className="text-amber-600 dark:text-amber-400 font-semibold">{data.resumo.baixos} baixo(s)</span>
+          )}
+          {data.resumo.zerados > 0 && (
+            <span className="text-rose-600 dark:text-rose-400 font-semibold">{data.resumo.zerados} zerado(s)</span>
+          )}
         </div>
       )}
+      </div>
 
       {/* Barra Flutuante de Ações em Massa */}
       {selecionados.length > 0 && (
