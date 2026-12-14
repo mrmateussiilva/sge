@@ -1,36 +1,23 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  Package,
-  PlusCircle,
-  Link2,
-  CheckCircle2,
-  Sparkles,
-  Loader2,
-  AlertCircle,
-  Building,
-  Calendar,
-  Search,
-  ShoppingCart,
-} from 'lucide-react'
+import { ChevronDown, ArrowRight, CheckCircle2, Loader2, Package, Search } from 'lucide-react'
+import { fornecedor, reais } from './notas'
+import { prepararItens, pendencia, entrada, type ItemFormState } from './conciliacao'
+import { EditarItem } from './EditarItem'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/api/client'
 import { Modal } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import type {
   NotaOmie,
   ImportarNotaPayload,
   OpcoesProduto,
-  ProdutoCompacto,
   DeParaResponse,
   OrdensPendentesResponse,
 } from '@/types'
-import { FormField } from '@/components/ui/field'
-import { NumberInput } from '@/components/ui/number-input'
 
 interface OmieImportarModalProps {
   nota: NotaOmie | null
@@ -39,81 +26,13 @@ interface OmieImportarModalProps {
   onSuccess?: () => void
 }
 
-interface ItemFormState {
-  idx: number
-  selecionado: boolean
-  acao: 'vincular' | 'criar'
-  // Dados Omie originais
-  descricao_omie: string
-  codigo_omie: string
-  unidade_omie: string
-  // Valores a importar
-  quantidade: string
-  valor_unitario: number
-  fator_conversao: string
-  atualizar_custo: boolean
-  // Se vincular
-  produto_id: number | null
-  produto_busca: string
-  sugestao_automatica: boolean
-  de_para_reconhecido: boolean
-  // Se criar
-  novo_descricao: string
-  novo_tipo_produto: string
-  novo_unidade_medida: string
-  novo_estoque_minimo: string
-  novo_categoria_id?: string
-}
-
-function formatarMoeda(val: number | null | undefined): string {
-  if (val === null || val === undefined || isNaN(val)) return 'R$ 0,00'
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val)
-}
-
-function adivinharTipoProduto(descricao: string): string {
-  const d = (descricao || '').toUpperCase()
-  if (d.includes('TECIDO') || d.includes('MALHA') || d.includes('DRY FIT') || d.includes('TACTEL') || d.includes('OXFORD') || d.includes('HELANCA')) {
-    return 'TECIDO'
-  }
-  if (d.includes('PAPEL') || d.includes('BOBINA') || d.includes('SUBLIMATICO')) {
-    return 'PAPEL'
-  }
-  if (d.includes('TINTA') || d.includes('SOLVENTE') || d.includes('SUBLIMACAO') || d.includes('CYAN') || d.includes('MAGENTA') || d.includes('YELLOW') || d.includes('BLACK')) {
-    return 'TINTA'
-  }
-  if (d.includes('ELASTICO') || d.includes('ZIPER') || d.includes('LINHA') || d.includes('FIO') || d.includes('BOTAO')) {
-    return 'AVIAMENTO'
-  }
-  return 'OUTRO'
-}
-
-function adivinharUnidade(unidade: string, tipo: string): string {
-  const u = (unidade || '').trim().toUpperCase()
-  if (['M', 'MT', 'METRO', 'METROS'].includes(u)) return 'M'
-  if (['L', 'LT', 'LITRO', 'LITROS'].includes(u)) return 'L'
-  if (['KG', 'KILO', 'QUILO'].includes(u)) return 'KG'
-  if (['RL', 'ROLO', 'ROLOS'].includes(u)) return 'RL'
-  if (['CX', 'CAIXA'].includes(u)) return 'CX'
-  if (['PC', 'PECA', 'PÇ'].includes(u)) return 'PC'
-  if (['UN', 'UND', 'UNIDADE'].includes(u)) return 'UN'
-  if (tipo === 'TECIDO' || tipo === 'PAPEL') return 'M'
-  if (tipo === 'TINTA') return 'L'
-  return 'UN'
-}
-
-export function OmieImportarModal({
-  nota,
-  isOpen,
-  onClose,
-  onSuccess,
-}: OmieImportarModalProps) {
-  const queryClient = useQueryClient()
-  const [itensState, setItensState] = useState<ItemFormState[]>([])
-  const [ordemCompraId, setOrdemCompraId] = useState<number | null>(null)
-  const [categoriaMassaId, setCategoriaMassaId] = useState('')
-
+export function OmieImportarModal({ nota, isOpen, onClose, onSuccess }: OmieImportarModalProps) {
   // Busca opções de produtos (tipos, unidades, lista completa de produtos)
-  const { data: opcoes, isLoading: carregandoOpcoes } = useQuery<OpcoesProduto>({
+  const {
+    data: opcoes,
+    isError,
+    refetch,
+  } = useQuery<OpcoesProduto>({
     queryKey: ['produtos-opcoes'],
     queryFn: () => api.get<OpcoesProduto>('/api/v1/produtos/opcoes/'),
     enabled: isOpen,
@@ -121,7 +40,11 @@ export function OmieImportarModal({
   })
 
   // Memória de De-Para deste fornecedor
-  const { data: deParaData } = useQuery<DeParaResponse>({
+  const {
+    data: deParaData,
+    isLoading: buscando,
+    isError: erroMapa,
+  } = useQuery<DeParaResponse>({
     queryKey: ['omie-depara', nota?.fornecedor_cnpj],
     queryFn: () => api.get<DeParaResponse>(`/api/v1/omie/depara/?cnpj=${nota?.fornecedor_cnpj || ''}`),
     enabled: isOpen && Boolean(nota?.fornecedor_cnpj),
@@ -129,105 +52,88 @@ export function OmieImportarModal({
   })
 
   // Ordens de Compra em aberto deste fornecedor
-  const { data: ordensData } = useQuery<OrdensPendentesResponse>({
+  const {
+    data: ordensData,
+    isError: erroOrdens,
+    isLoading: carregandoOrdens,
+  } = useQuery<OrdensPendentesResponse>({
     queryKey: ['omie-ordens-pendentes', nota?.fornecedor_cnpj],
-    queryFn: () => api.get<OrdensPendentesResponse>(`/api/v1/omie/ordens-pendentes/?cnpj=${nota?.fornecedor_cnpj || ''}`),
+    queryFn: () =>
+      api.get<OrdensPendentesResponse>(
+        `/api/v1/omie/ordens-pendentes/?cnpj=${nota?.fornecedor_cnpj || ''}`,
+      ),
     enabled: isOpen,
     staleTime: 1000 * 60 * 2,
   })
 
-  const produtosCadastrados: ProdutoCompacto[] = useMemo(() => opcoes?.produtos || [], [opcoes?.produtos])
+  if (!nota || !isOpen) return null
+  if (!opcoes || buscando || carregandoOrdens)
+    return (
+      <Modal isOpen onClose={onClose} title="Importar nota fiscal">
+        {isError && !opcoes ? (
+          <Button onClick={() => refetch()}>Falha ao carregar produtos. Tentar novamente</Button>
+        ) : (
+          'Buscando produtos e vínculos…'
+        )}
+      </Modal>
+    )
+  return (
+    <Conciliar
+      key={nota.id_receb}
+      nota={nota}
+      onClose={onClose}
+      onSuccess={onSuccess}
+      opcoes={opcoes}
+      mapa={deParaData}
+      ordens={ordensData?.ordens ?? []}
+      erroMapa={erroMapa}
+      erroOrdens={erroOrdens}
+    />
+  )
+}
 
-  // Inicializa o estado dos itens ao abrir a nota e carregar produtos/de-para
-  useEffect(() => {
-    if (!nota || !isOpen) {
-      setItensState([])
-      setOrdemCompraId(null)
-      return
-    }
-
-    const mapaDePara = deParaData?.mapa || {}
-
-    const novosItens: ItemFormState[] = (nota.itens || []).map((it, idx) => {
-      const descLimpa = (it.descricao || '').trim()
-      const codLimpo = (it.codigo_produto || '').trim()
-      const descLower = descLimpa.toLowerCase()
-      const codLower = codLimpo.toLowerCase()
-
-      let matchEncontrado: { id: number; descricao: string } | null = null
-      let deParaReconhecido = false
-
-      // 1. Tenta De-Para persistido com prioridade máxima
-      const deParaPorCod = codLower ? mapaDePara[`cod:${codLower}`] : null
-      const deParaPorDesc = descLower ? mapaDePara[`desc:${descLower}`] : null
-      const deParaMatch = deParaPorCod || deParaPorDesc
-
-      if (deParaMatch) {
-        matchEncontrado = { id: deParaMatch.produto_id, descricao: deParaMatch.produto_descricao }
-        deParaReconhecido = true
-      } else if (produtosCadastrados.length > 0) {
-        // 2. Busca exata por código se houver no cadastro
-        if (codLower) {
-          matchEncontrado = produtosCadastrados.find((p) =>
-            p.descricao.toLowerCase().includes(codLower)
-          ) || null
-        }
-        // 3. Busca por descrição contida ou igual
-        if (!matchEncontrado && descLower) {
-          matchEncontrado = produtosCadastrados.find((p) => {
-            const pDesc = p.descricao.toLowerCase()
-            return pDesc === descLower || pDesc.includes(descLower) || descLower.includes(pDesc)
-          }) || null
-        }
-        // 4. Busca por palavras-chave principais (ex: 'dry fit branco')
-        if (!matchEncontrado && descLower) {
-          const palavras = descLower.split(/\s+/).filter((w) => w.length > 3)
-          if (palavras.length >= 2) {
-            matchEncontrado = produtosCadastrados.find((p) => {
-              const pDesc = p.descricao.toLowerCase()
-              const matches = palavras.filter((w) => pDesc.includes(w))
-              return matches.length >= 2
-            }) || null
-          }
-        }
-      }
-
-      const tipoSugerido = adivinharTipoProduto(descLimpa)
-      const unidadeSugerida = adivinharUnidade(it.unidade, tipoSugerido)
-
-      return {
-        idx,
-        selecionado: true,
-        acao: 'vincular',
-        descricao_omie: descLimpa,
-        codigo_omie: codLimpo,
-        unidade_omie: it.unidade || 'UN',
-        quantidade: String(it.quantidade || 1),
-        valor_unitario: it.preco_unitario || 0,
-        fator_conversao: String(deParaMatch?.fator_conversao || 1),
-        atualizar_custo: true,
-        produto_id: matchEncontrado ? matchEncontrado.id : null,
-        produto_busca: '',
-        sugestao_automatica: Boolean(matchEncontrado),
-        de_para_reconhecido: deParaReconhecido,
-        novo_descricao: descLimpa,
-        novo_tipo_produto: tipoSugerido,
-        novo_unidade_medida: unidadeSugerida,
-        novo_estoque_minimo: '',
-        novo_categoria_id: '',
-      }
-    })
-
-    setItensState(novosItens)
-  }, [nota, isOpen, produtosCadastrados, deParaData])
-
+function Conciliar({
+  nota,
+  onClose,
+  onSuccess,
+  opcoes,
+  mapa,
+  ordens,
+  erroMapa,
+  erroOrdens,
+}: {
+  nota: NotaOmie
+  onClose: () => void
+  onSuccess?: () => void
+  opcoes: OpcoesProduto
+  mapa?: DeParaResponse
+  ordens: OrdensPendentesResponse['ordens']
+  erroMapa: boolean
+  erroOrdens: boolean
+}) {
+  const queryClient = useQueryClient()
+  const [itensState, setItensState] = useState(() => prepararItens(nota, opcoes.produtos ?? [], mapa))
+  const [ordemCompraId, setOrdemCompraId] = useState<number | null>(null)
+  const [aberto, abrir] = useState<number | null>(
+    () => itensState.find((i) => pendencia(i, opcoes))?.idx ?? null,
+  )
+  const [busca, filtrar] = useState('')
+  const [pendentes, soPendentes] = useState(false)
+  const [revisao, revisar] = useState(false)
+  const [aceite, aceitar] = useState(false)
+  const corpo = useRef<HTMLDivElement>(null)
+  function mudarEtapa(valor: boolean) {
+    revisar(valor)
+    aceitar(false)
+    if (corpo.current) corpo.current.scrollTop = 0
+  }
   // Mutation de importação
   const importarMutation = useMutation({
     mutationFn: async (payload: ImportarNotaPayload) => {
       if (!nota) throw new Error('Nota fiscal não definida.')
       return api.post<{ ok: boolean; mensagem: string; movimentacoes_criadas: number }>(
         `/api/v1/omie/notas/${nota.id_receb}/importar/`,
-        payload
+        payload,
       )
     },
     onSuccess: (data) => {
@@ -253,9 +159,7 @@ export function OmieImportarModal({
 
   // Helpers de manipulação de itens
   const atualizarItem = (idx: number, patch: Partial<ItemFormState>) => {
-    setItensState((prev) =>
-      prev.map((it) => (it.idx === idx ? { ...it, ...patch } : it))
-    )
+    setItensState((prev) => prev.map((it) => (it.idx === idx ? { ...it, ...patch } : it)))
   }
 
   const toggleSelecionarTodos = () => {
@@ -268,33 +172,19 @@ export function OmieImportarModal({
   const totalCriar = itensSelecionados.filter((it) => it.acao === 'criar').length
   const totalVincular = itensSelecionados.filter((it) => it.acao === 'vincular').length
 
-  // Validação para habilitar o envio
-  const validacaoInvalida = useMemo(() => {
-    if (totalSelecionados === 0) return 'Selecione ao menos um item para importar.'
-    for (const it of itensSelecionados) {
-      const qtdNum = Number(it.quantidade)
-      if (isNaN(qtdNum) || qtdNum <= 0) {
-        return `Quantidade inválida para o item "${it.descricao_omie}".`
-      }
-      if (it.acao === 'vincular' && !it.produto_id) {
-        return `Selecione um produto cadastrado no SGE para "${it.descricao_omie}".`
-      }
-      if (it.acao === 'criar' && !it.novo_descricao.trim()) {
-        return `Informe a descrição do novo produto para "${it.descricao_omie}".`
-      }
-    }
-    return null
-  }, [itensSelecionados, totalSelecionados])
-
-  if (!nota) return null
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (validacaoInvalida) {
-      toast.error(validacaoInvalida)
-      return
-    }
-
+  const erros = itensSelecionados.filter((i) => pendencia(i, opcoes))
+  const excluidos = itensState.filter((i) => !i.selecionado)
+  const semVinculo = itensSelecionados.filter((i) => i.acao === 'vincular' && !i.produto_id)
+  const visiveis = revisao
+    ? itensSelecionados
+    : itensState.filter(
+        (i) =>
+          (!pendentes || erros.includes(i) || aberto === i.idx) &&
+          [i.descricao_omie, i.codigo_omie].join(' ').toLowerCase().includes(busca.trim().toLowerCase()),
+      )
+  const bloqueado = !totalSelecionados || !!erros.length || importarMutation.isPending
+  const handleSubmit = () => {
+    if (!revisao || bloqueado || (excluidos.length && !aceite)) return
     const payload: ImportarNotaPayload = {
       numero_nfe: nota.numero_nfe,
       fornecedor_nome: nota.fornecedor_nome || nota.fornecedor_razao || '',
@@ -307,7 +197,7 @@ export function OmieImportarModal({
         quantidade: Number(it.quantidade),
         unidade_omie: it.unidade_omie,
         valor_unitario: it.valor_unitario,
-        fator_conversao: Number(it.fator_conversao) > 0 ? Number(it.fator_conversao) : 1,
+        fator_conversao: Number(it.fator_conversao),
         acao: it.acao,
         produto_id: it.acao === 'vincular' ? it.produto_id : null,
         novo_produto:
@@ -327,554 +217,279 @@ export function OmieImportarModal({
     importarMutation.mutate(payload)
   }
 
+  const produtos = new Map(opcoes.produtos?.map((p) => [p.id, p]))
   return (
     <Modal
-      isOpen={isOpen}
-      onClose={onClose}
+      isOpen
+      onClose={() => {
+        if (!importarMutation.isPending) onClose()
+      }}
       maxWidth="4xl"
+      className="flex max-h-[92dvh] flex-col [&>div:last-child]:flex [&>div:last-child]:min-h-0 [&>div:last-child]:flex-col [&>div:last-child]:p-0"
       title={
-        <div className="flex items-center gap-2">
-          <Package className="w-5 h-5 text-primary" />
-          <span>Importar & Conciliar NF-e para o Estoque</span>
-        </div>
+        <span className="flex items-center gap-2">
+          <Package className="size-5 shrink-0 text-primary" />
+          {revisao ? 'Revisar entrada' : 'Importar NF-e'} #{nota.numero_nfe}
+        </span>
       }
       description={
-        <span>
-          Mapeie os itens da nota com produtos do SGE ou cadastre novos insumos para registrar as entradas de estoque.
+        <span className="line-clamp-2 break-words">
+          {fornecedor(nota)} · {nota.data_emissao} · <span className="whitespace-nowrap">{reais(nota.valor_total)}</span>
         </span>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Banner com Informações da NF-e */}
-        <div className="p-4 rounded-xl bg-muted/40 border border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-base text-foreground">
-                NF-e nº {nota.numero_nfe || 'S/N'}
-              </span>
-              {nota.serie && (
-                <Badge variant="outline" className="text-[10px]">
-                  Série {nota.serie}
-                </Badge>
-              )}
-              <Badge variant="secondary" className="text-[10px]">
-                {nota.itens?.length || 0} itens na nota
-              </Badge>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
-              <span className="font-semibold text-foreground flex items-center gap-1">
-                <Building className="w-3.5 h-3.5 text-muted-foreground" />
-                {nota.fornecedor_nome || nota.fornecedor_razao || 'Fornecedor não identificado'}
-              </span>
-              {nota.data_emissao && (
-                <span className="flex items-center gap-1">
-                  • <Calendar className="w-3.5 h-3.5 text-muted-foreground" /> Emissão: {nota.data_emissao}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="text-left md:text-right shrink-0">
-            <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider block">
-              Valor Faturado
-            </span>
-            <span className="text-xl font-extrabold text-primary">
-              {formatarMoeda(nota.valor_total)}
-            </span>
-          </div>
+      <div
+        tabIndex={0}
+        aria-label="Itens da nota"
+        ref={corpo}
+        className="min-h-0 space-y-4 overflow-y-auto p-3 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
+          <span>
+            Seleção · {totalSelecionados} de {itensState.length}
+          </span>
+          <span className="text-muted-foreground">
+            Vínculos · {totalVincular - erros.filter((i) => i.acao === 'vincular').length} / Novos ·{' '}
+            {totalCriar}
+          </span>
         </div>
-
-        {/* Vínculo de Ordem de Compra (se houver ordens abertas) */}
-        {ordensData?.ordens && ordensData.ordens.length > 0 && (
-          <div className="p-3.5 rounded-xl bg-card border border-primary/20 bg-primary/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <ShoppingCart className="w-4 h-4" />
-              </div>
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-foreground">
-                    Vincular a uma Ordem de Compra existente:
-                  </span>
-                  <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/30">
-                    {ordensData.ordens.length} aberta(s)
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Ao importar a nota, a ordem selecionada será finalizada e marcada como <strong>RECEBIDA</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="shrink-0 w-full sm:w-auto min-w-[280px]">
-              <Select
-                aria-label="Ordem de compra vinculada"
-                value={ordemCompraId || ''}
-                onChange={(e) => setOrdemCompraId(e.target.value ? Number(e.target.value) : null)}
-                className="text-xs"
-              >
-                <option value="">Nenhuma ordem (entrada avulsa)</option>
-                {ordensData.ordens.map((ord) => (
-                  <option key={ord.id} value={ord.id}>
-                    Ordem #{ord.id} ({ord.status_display}) — {formatarMoeda(ord.valor_total)} ({ord.total_itens} item(ns))
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-        )}
-
-        {/* Barra de Ações Globais */}
-        <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleSelecionarTodos}
-              className="text-xs font-semibold text-primary hover:underline"
-            >
-              {itensState.every((it) => it.selecionado)
-                ? 'Desmarcar todos'
-                : 'Selecionar todos'}
-            </button>
-            <span className="text-xs text-muted-foreground">
-              ({totalSelecionados} de {itensState.length} selecionados)
-            </span>
-          </div>
-
-          <div className="text-xs text-muted-foreground flex items-center gap-3">
-            <span className="flex items-center gap-1">
-              <Link2 className="w-3.5 h-3.5 text-emerald-500" />
-              {totalVincular} mesclando com estoque
-            </span>
-            <span className="flex items-center gap-1">
-              <PlusCircle className="w-3.5 h-3.5 text-primary" />
-              {totalCriar} novos produtos
-            </span>
-          </div>
-        </div>
-
-        {/* Lista de Itens para Conciliação */}
-        {carregandoOpcoes ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-            <Loader2 className="w-6 h-6 animate-spin text-primary" />
-            <span className="text-xs">Carregando catálogo de insumos para correspondência...</span>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {/* Barra de Ações em Massa na NF-e */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-muted/30 rounded-lg border border-border">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-semibold text-foreground">
-                  {itensState.length} item(ns) na nota:
-                </span>
-                <span className="text-muted-foreground">
-                  {itensState.filter((it) => it.acao === 'vincular' && it.produto_id).length} vinculado(s) •{' '}
-                  {itensState.filter((it) => !it.produto_id && it.acao !== 'criar').length} pendente(s) •{' '}
-                  {itensState.filter((it) => it.acao === 'criar').length} a criar
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
+        {!revisao && (
+          <>
+            {erroMapa && (
+              <p role="alert" className="text-sm text-destructive">
+                Vínculos anteriores indisponíveis. Confira os produtos e fatores manualmente.
+              </p>
+            )}
+            {erroOrdens && (
+              <p role="alert" className="text-sm text-destructive">
+                Não foi possível consultar as ordens de compra.
+              </p>
+            )}
+            {ordens.length > 0 && (
+              <label className="block text-xs font-medium">
+                Ordem de compra
                 <Select
-                  aria-label="Categoria para os novos produtos"
-                  wrapperClassName="w-auto"
-                  value={categoriaMassaId}
-                  onChange={(e) => {
-                    const catId = e.target.value
-                    setCategoriaMassaId(catId)
-                    if (catId) {
-                      setItensState((prev) =>
-                        prev.map((it) =>
-                          it.acao === 'criar' ? { ...it, novo_categoria_id: catId } : it
-                        )
-                      )
-                    }
-                  }}
-                  size="sm"
+                  value={ordemCompraId ?? ''}
+                  onChange={(e) => setOrdemCompraId(Number(e.target.value) || null)}
                 >
-                  <option value="">Aplicar Categoria aos Novos...</option>
-                  {opcoes?.categorias?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
+                  <option value="">Entrada avulsa</option>
+                  {ordens.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      #{o.id} · {o.status_display} · {reais(o.valor_total)} · {o.total_itens} itens
                     </option>
                   ))}
                 </Select>
-
-                {itensState.some((it) => !it.produto_id && it.acao !== 'criar') && (
+              </label>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-0 flex-auto">
+                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Buscar item da nota"
+                  className="pl-9"
+                  placeholder="Descrição ou código na nota"
+                  value={busca}
+                  onChange={(e) => filtrar(e.target.value)}
+                />
+              </div>
+              <Button
+                size="sm"
+                variant={pendentes ? 'default' : 'outline'}
+                aria-pressed={pendentes}
+                onClick={() => {
+                  soPendentes(!pendentes)
+                  abrir(null)
+                }}
+              >
+                Pendências ({erros.length})
+              </Button>
+              <Button size="sm" variant="ghost" onClick={toggleSelecionarTodos}>
+                {totalSelecionados === itensState.length ? 'Desmarcar todos' : 'Selecionar todos'}
+              </Button>
+            </div>
+            {(semVinculo.length > 1 || totalCriar > 0) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {semVinculo.length > 1 && (
                   <Button
-                    type="button"
                     size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      let count = 0
+                    variant="secondary"
+                    onClick={() =>
                       setItensState((prev) =>
-                        prev.map((it) => {
-                          if (!it.produto_id && it.acao !== 'criar') {
-                            count++
-                            return {
-                              ...it,
-                              acao: 'criar',
-                              novo_categoria_id: categoriaMassaId || it.novo_categoria_id || '',
-                            }
-                          }
-                          return it
-                        })
+                        prev.map((i) => (semVinculo.includes(i) ? { ...i, acao: 'criar' } : i)),
                       )
-                      toast.success(
-                        `${count} item(ns) não vinculados marcados para cadastrar como novo insumo!`
-                      )
-                    }}
-                    className="h-8 text-xs gap-1.5 bg-primary/5 text-primary hover:bg-primary/10 border-primary/20 shadow-xs"
+                    }
                   >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>Criar Todos Não Vinculados</span>
+                    Criar como novos os {semVinculo.length} sem vínculo
                   </Button>
                 )}
+                {!!totalCriar && (
+                  <Select
+                    className="sm:max-w-xs"
+                    size="sm"
+                    aria-label="Categoria dos novos selecionados"
+                    value=""
+                    onChange={(e) => {
+                      const id = e.target.value
+                      if (id)
+                        setItensState((prev) =>
+                          prev.map((i) =>
+                            i.selecionado && i.acao === 'criar' ? { ...i, novo_categoria_id: id } : i,
+                          ),
+                        )
+                    }}
+                  >
+                    <option value="">Aplicar categoria aos novos ({totalCriar})</option>
+                    {opcoes.categorias.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome}
+                      </option>
+                    ))}
+                  </Select>
+                )}
               </div>
-            </div>
-
-            <div className="space-y-4 max-h-[50vh] overflow-y-auto pr-1">
-            {itensState.map((item) => {
-              const produtosFiltrados = produtosCadastrados.filter((p) => {
-                if (!item.produto_busca) return true
-                const busca = item.produto_busca.toLowerCase()
-                return p.descricao.toLowerCase().includes(busca)
-              })
-
-              const produtoSelecionado = produtosCadastrados.find((p) => p.id === item.produto_id)
-
-              return (
-                <div
-                  key={item.idx}
-                  className={`rounded-xl border transition-all p-4 space-y-3 ${
-                    item.selecionado
-                      ? 'bg-card border-border shadow-xs'
-                      : 'bg-muted/30 border-border/50 opacity-60'
-                  }`}
-                >
-                  {/* Linha Superior: Checkbox, Dados da NF e Ação */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <Checkbox
-                        checked={item.selecionado}
-                        onChange={(e) =>
-                          atualizarItem(item.idx, { selecionado: e.target.checked })
-                        }
-                        className="mt-1"
-                        id={`check-item-${item.idx}`}
-                      />
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <label
-                            htmlFor={`check-item-${item.idx}`}
-                            className="font-semibold text-sm text-foreground cursor-pointer"
-                          >
-                            {item.descricao_omie}
-                          </label>
-                          {item.codigo_omie && (
-                            <Badge variant="outline" className="font-mono text-[10px] py-0">
-                              Cód: {item.codigo_omie}
-                            </Badge>
-                          )}
-                          {item.de_para_reconhecido && item.acao === 'vincular' && (
-                            <Badge variant="outline" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] gap-1 py-0 font-medium">
-                              <Sparkles className="w-3 h-3 text-emerald-500" /> De-Para Lembrado
-                            </Badge>
-                          )}
-                          {!item.de_para_reconhecido && item.sugestao_automatica && item.acao === 'vincular' && (
-                            <Badge variant="secondary" className="bg-primary/10 text-primary text-[10px] gap-1 py-0">
-                              <Sparkles className="w-3 h-3" /> Sugestão por nome
-                            </Badge>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-                          <span>
-                            Faturado: <strong className="text-foreground">{item.quantidade} {item.unidade_omie}</strong>
-                          </span>
-                          <span>•</span>
-                          <span>
-                            Preço Unit.: <strong className="text-foreground">{formatarMoeda(item.valor_unitario)}</strong>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Botões de Ação: Vincular vs Criar */}
-                    {item.selecionado && (
-                      <div className="flex items-center bg-muted/60 p-0.5 rounded-lg border border-border shrink-0 self-start">
-                        <button
-                          type="button"
-                          onClick={() => atualizarItem(item.idx, { acao: 'vincular' })}
-                          className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1 ${
-                            item.acao === 'vincular'
-                              ? 'bg-background text-foreground shadow-xs'
-                              : 'text-muted-foreground hover:text-foreground'
-                          }`}
-                        >
-                          <Link2 className="w-3 h-3" />
-                          Mesclar c/ Estoque
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => atualizarItem(item.idx, { acao: 'criar' })}
-                          className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1 ${
-                            item.acao === 'criar'
-                              ? 'bg-background text-foreground shadow-xs'
-                              : 'text-muted-foreground hover:text-foreground'
-                          }`}
-                        >
-                          <PlusCircle className="w-3 h-3" />
-                          Novo Insumo
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Configurações do Item Selecionado */}
-                  {item.selecionado && (
-                    <div className="pt-3 border-t border-border/80 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                      {item.acao === 'vincular' ? (
-                        <>
-                          {/* Seletor de Produto SGE */}
-                          <div className="md:col-span-6 space-y-1">
-                            <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                              Vincular ao Produto SGE <span className="text-destructive">*</span>
-                            </label>
-                            <div className="space-y-1.5">
-                              {/* Busca rápida de produto */}
-                              <div className="relative">
-                                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                                <Input
-                                  placeholder="Filtrar por nome do produto..."
-                                  value={item.produto_busca}
-                                  onChange={(e) =>
-                                    atualizarItem(item.idx, { produto_busca: e.target.value })
-                                  }
-                                  className="h-8 pl-8 text-xs"
-                                />
-                              </div>
-
-                              <Select
-                                aria-label="Produto do estoque vinculado"
-                                value={item.produto_id ?? ''}
-                                onChange={(e) =>
-                                  atualizarItem(item.idx, {
-                                    produto_id: e.target.value ? Number(e.target.value) : null,
-                                    sugestao_automatica: false,
-                                  })
-                                }
-                                size="sm"
-                                required
-                              >
-                                <option value="">— Selecione o produto no estoque —</option>
-                                {produtosFiltrados.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.descricao} (Saldo: {p.quantidade_formatada})
-                                  </option>
-                                ))}
-                              </Select>
-
-                              {produtoSelecionado && (
-                                <p className="text-[11px] text-muted-foreground">
-                                  Saldo atual: <span className="font-semibold text-foreground">{produtoSelecionado.quantidade_formatada}</span>
-                                  {produtoSelecionado.preco_custo !== null && (
-                                    <> • Custo atual: <span className="font-semibold text-foreground">{formatarMoeda(produtoSelecionado.preco_custo)}</span></>
-                                  )}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          {/* Formulário de Criação de Novo Produto */}
-                          <FormField label="Descrição no SGE" required className="md:col-span-3 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                            {(campo) => (
-                              <Input {...campo}
-                                value={item.novo_descricao}
-                                onChange={(e) =>
-                                  atualizarItem(item.idx, { novo_descricao: e.target.value })
-                                }
-                                placeholder="Nome do produto"
-                                className="h-8 text-xs"
-                                required
-                              />
-                            )}
-                          </FormField>
-
-                          <FormField label="Categoria" className="md:col-span-2 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                            {(campo) => (
-                              <Select {...campo}
-                                value={item.novo_categoria_id || ''}
-                                onChange={(e) =>
-                                  atualizarItem(item.idx, { novo_categoria_id: e.target.value })
-                                }
-                                size="sm"
-                              >
-                                <option value="">Sem categoria</option>
-                                {opcoes?.categorias?.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.nome}
-                                  </option>
-                                ))}
-                              </Select>
-                            )}
-                          </FormField>
-
-                          <FormField label="Tipo" className="md:col-span-1 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                            {(campo) => (
-                              <Select {...campo}
-                                value={item.novo_tipo_produto}
-                                onChange={(e) =>
-                                  atualizarItem(item.idx, { novo_tipo_produto: e.target.value })
-                                }
-                                size="sm"
-                              >
-                                {(opcoes?.tipos_produto || [
-                                  { value: 'TECIDO', label: 'Tecido' },
-                                  { value: 'PAPEL', label: 'Papel' },
-                                  { value: 'TINTA', label: 'Tinta' },
-                                  { value: 'AVIAMENTO', label: 'Aviamento' },
-                                  { value: 'OUTRO', label: 'Outro' },
-                                ]).map((t: { value: string; label: string }) => (
-                                  <option key={t.value} value={t.value}>
-                                    {t.label}
-                                  </option>
-                                ))}
-                              </Select>
-                            )}
-                          </FormField>
-                        </>
-                      )}
-
-                      {/* Quantidade faturada na NF-e */}
-                      <FormField label="Qtd NF-e" required className="md:col-span-2 space-y-1" labelClassName="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                        {(campo) => (
-                          <NumberInput {...campo}
-                            value={item.quantidade}
-                            onValueChange={(v) =>
-                              atualizarItem(item.idx, { quantidade: v })
+            )}
+          </>
+        )}
+        {ordemCompraId && (
+          <p className="rounded-lg bg-amber-500/10 p-3 text-sm">
+            A ordem #{ordemCompraId} será marcada como recebida por completo.
+          </p>
+        )}
+        <div className="space-y-2">
+          {!visiveis.length && (
+            <p className="p-4 text-center text-sm text-muted-foreground">Nenhum item neste filtro.</p>
+          )}
+          {visiveis.map((i) => {
+            const erro = pendencia(i, opcoes)
+            const criar = i.acao === 'criar'
+            const destino = produtos.get(i.produto_id ?? -1)
+            const unidade = criar ? i.novo_unidade_medida : destino?.unidade_medida
+            const expandido = !revisao && aberto === i.idx && i.selecionado
+            const original = nota.itens[i.idx]
+            return (
+              <div
+                key={i.idx}
+                className={'rounded-xl border ' + (expandido ? 'border-primary/50' : 'border-border')}
+              >
+                <div className="flex items-start gap-3 p-3">
+                  {!revisao && (
+                    <Checkbox
+                      className="mt-1"
+                      aria-label={'Incluir ' + i.descricao_omie}
+                      checked={i.selecionado}
+                      onChange={(e) => atualizarItem(i.idx, { selecionado: e.target.checked })}
+                    />
+                  )}
+                  <button
+                    disabled={revisao || !i.selecionado}
+                    aria-expanded={expandido}
+                    onClick={() => abrir(expandido ? null : i.idx)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left enabled:hover:text-primary"
+                  >
+                    <span className="grid min-w-0 flex-1 gap-2 break-words text-sm sm:grid-cols-2">
+                      <span>
+                        <strong className="block">{i.descricao_omie || 'Item ' + (i.idx + 1)}</strong>
+                        <span className="text-xs text-muted-foreground">
+                          {i.codigo_omie && i.codigo_omie + ' · '}
+                          {original.quantidade} {i.unidade_omie} × {reais(i.valor_unitario)}
+                        </span>
+                      </span>
+                      {i.selecionado ? (
+                        <span>
+                          <span
+                            className={
+                              'block text-xs font-semibold ' +
+                              (erro
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : 'text-emerald-700 dark:text-emerald-300')
                             }
-                            className="h-8 text-xs font-semibold"
-                            required
-                          />
-                        )}
-                      </FormField>
-
-                      {/* Fator de Conversão de Embalagem (ex: 1 CX = 10 UN) */}
-                      <div className="md:col-span-2 space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label
-                            className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block"
-                            title="Multiplicador de embalagem. Ex: 1 Caixa = 10 unidades"
                           >
-                            Fator (×)
-                          </label>
-                          {Number(item.fator_conversao) > 1 && (
-                            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1 rounded">
-                              ×{item.fator_conversao}
+                            {erro ||
+                              (criar
+                                ? 'Novo produto'
+                                : i.de_para_reconhecido
+                                  ? 'Vínculo salvo'
+                                  : 'Vinculado')}
+                          </span>
+                          {criar ? i.novo_descricao : destino?.descricao}
+                          {!erro && (
+                            <span className="block text-xs text-muted-foreground">
+                              +{entrada(i).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}{' '}
+                              {unidade}
+                              {revisao &&
+                                ((criar || i.atualizar_custo) && i.valor_unitario > 0
+                                  ? ' · Custo ' + reais(i.valor_unitario / Number(i.fator_conversao))
+                                  : ' · Sem alteração de custo')}
                             </span>
                           )}
-                        </div>
-                        <NumberInput
-                          aria-label="Fator de conversão da embalagem"
-                          value={item.fator_conversao}
-                          onValueChange={(v) =>
-                            atualizarItem(item.idx, { fator_conversao: v })
-                          }
-                          placeholder="1"
-                          className="h-8 text-xs font-semibold"
-                          title="Multiplicador de embalagem (ex: 1 Caixa = 10 Unidades)"
-                        />
-                      </div>
-
-                      {/* Checkbox Atualizar Custo */}
-                      <div className="md:col-span-2 flex flex-col justify-end h-8">
-                        <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                          <Checkbox
-                            checked={item.atualizar_custo}
-                            onChange={(e) =>
-                              atualizarItem(item.idx, { atualizar_custo: e.target.checked })
-                            }
-                          />
-                          <span className="truncate">Atualizar custo</span>
-                        </label>
-                      </div>
-
-                      {/* Resumo visual de conversão caso Fator != 1 */}
-                      {Number(item.fator_conversao) > 0 && Number(item.fator_conversao) !== 1 && (
-                        <div className="md:col-span-12 p-2 rounded-md bg-primary/5 border border-primary/20 text-xs flex items-center justify-between flex-wrap gap-2 text-primary font-medium">
-                          <span>
-                            📦 Conversão de Embalagem: {item.quantidade} {item.unidade_omie} × {item.fator_conversao} ={' '}
-                            <strong>
-                              {(Number(item.quantidade) * Number(item.fator_conversao)).toLocaleString('pt-BR')}{' '}
-                              no estoque
-                            </strong>
-                          </span>
-                          <span>
-                            Custo unitário recalculado:{' '}
-                            <strong>
-                              {formatarMoeda(item.valor_unitario / Number(item.fator_conversao))}
-                            </strong>
-                          </span>
-                        </div>
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Fora da entrada</span>
                       )}
-                    </div>
-                  )}
+                    </span>
+                    {!revisao && i.selecionado && (
+                      <ChevronDown className={'size-4 shrink-0 ' + (expandido ? 'rotate-180' : '')} />
+                    )}
+                  </button>
                 </div>
-              )
-            })}
-            </div>
+                {expandido && (
+                  <EditarItem
+                    item={i}
+                    opcoes={opcoes}
+                    alterar={(patch) => atualizarItem(i.idx, patch)}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </div>
+        {revisao && !!excluidos.length && (
+          <div className="space-y-2 rounded-lg bg-amber-500/10 p-3 text-sm">
+            <strong>Fora da entrada ({excluidos.length})</strong>
+            <p className="break-words">{excluidos.map((i) => i.descricao_omie).join(', ')}</p>
+            <label className="flex items-start gap-2">
+              <Checkbox checked={aceite} onChange={(e) => aceitar(e.target.checked)} />
+              Entendo que esses itens ficarão de fora e que a nota não poderá ser importada novamente.
+            </label>
           </div>
         )}
-
-        {/* Rodapé e Botões de Submissão */}
-        <div className="pt-4 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs text-muted-foreground">
-            {totalSelecionados > 0 ? (
-              <span>
-                Serão registradas <strong>{totalSelecionados}</strong> entrada(s) de estoque
-                {totalCriar > 0 && <> e <strong>{totalCriar}</strong> novo(s) produto(s) cadastrado(s)</>}.
-              </span>
-            ) : (
-              <span className="text-amber-500 flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5" /> Nenhum item selecionado.
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 justify-end">
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t p-3 sm:px-5">
+        <span aria-live="polite" className="text-xs font-medium">
+          {!totalSelecionados
+            ? 'Selecione ao menos um item'
+            : erros.length
+              ? erros.length + ' para conferir'
+              : revisao
+                ? 'Confira antes de confirmar'
+                : 'Tudo pronto para revisar'}
+        </span>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={importarMutation.isPending}
+            onClick={() => (revisao ? mudarEtapa(false) : onClose())}
+          >
+            {revisao ? 'Voltar' : 'Cancelar'}
+          </Button>
+          {revisao ? (
             <Button
-              type="button"
-              variant="outline"
+              key="confirmar"
               size="sm"
-              onClick={onClose}
-              disabled={importarMutation.isPending}
+              disabled={bloqueado || (!!excluidos.length && !aceite)}
+              onClick={handleSubmit}
             >
-              Cancelar
+              {importarMutation.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+              Confirmar entrada
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={importarMutation.isPending || Boolean(validacaoInvalida)}
-              className="gap-1.5"
-            >
-              {importarMutation.isPending ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Registrando entradas...
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Confirmar Entrada no Estoque
-                </>
-              )}
+          ) : (
+            <Button key="revisar" size="sm" disabled={bloqueado} onClick={() => mudarEtapa(true)}>
+              Revisar entrada <ArrowRight />
             </Button>
-          </div>
+          )}
         </div>
-      </form>
+      </div>
     </Modal>
   )
 }
