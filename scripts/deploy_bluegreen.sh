@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy blue/green sem indisponibilidade (executado na VPS pelo workflow "Deploy para VPS").
 #
-#   1. constrói a imagem nova (a cor ativa continua atendendo);
+#   1. baixa a imagem pronta do GHCR (SGE_IMAGE) ou, sem ela, constrói na VPS (a cor ativa continua atendendo);
 #   2. sobe a cor inativa com a versão nova e espera ficar saudável (migrations rodam aqui);
 #   3. atualiza worker e proxy;
 #   4. confirma que o proxy atende a versão nova e só então para a cor antiga.
@@ -53,8 +53,17 @@ else
 fi
 log "Cor ativa: ${ATIVA:-nenhuma} | cor nova: $NOVA"
 
-log 'Construindo a imagem nova (o site continua no ar)...'
-docker compose build worker
+if [[ -n "${SGE_IMAGE:-}" ]]; then
+    # Imagem já construída pelo GitHub Actions: a VPS só baixa (sem build de Node/Python aqui).
+    log "Baixando a imagem pronta ($SGE_IMAGE)..."
+    docker pull "$SGE_IMAGE"
+    docker tag "$SGE_IMAGE" sge-app:latest
+    docker rmi "$SGE_IMAGE" >/dev/null 2>&1 || true
+else
+    # Sem SGE_IMAGE (deploy manual): constrói na própria VPS, como antes.
+    log 'Construindo a imagem nova (o site continua no ar)...'
+    docker compose build worker
+fi
 
 log "Subindo web-$NOVA com a versão nova..."
 docker compose up -d --no-deps --force-recreate "web-$NOVA"

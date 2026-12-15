@@ -309,3 +309,9 @@ latest binary's recommended copy:
 Both are idempotent: re-runs replace the block delimited by the ai-memory
 start/end HTML-comment markers, without disturbing the rest of the file.
 <!-- ai-memory:end -->
+
+## Deploy: imagem construída no GitHub Actions
+- O workflow `Deploy para VPS` constrói a imagem no runner, envia ao GHCR (`ghcr.io/<dono>/sge-app:<sha>`) e a VPS só faz `docker pull` (`SGE_IMAGE` em `scripts/deploy_bluegreen.sh`). Sem `SGE_IMAGE` (deploy manual), o script constrói na própria VPS.
+- O CI também constrói a imagem e roda um teste rápido (job `imagem`), para pegar erro de Dockerfile antes do merge.
+- Containers têm `mem_limit` no `docker-compose.yml` (web 512m, worker 384m, proxy 64m); Gunicorn usa 2 workers com `--preload` (ajuste por `GUNICORN_WORKERS`).
+- O entrypoint usa o Python do venv direto; `uv run python manage.py ...` e `python manage.py ...` funcionam no container.
