@@ -23,16 +23,58 @@ jobs:
     # que exige aprovação em Review deployments. Mantenha "Required reviewers" só no `production`.
     environment: ${{ contains(fromJSON('["mrmateussiilva", "Mateus José da Silva"]'), github.event.workflow_run.head_commit.author.name) && 'production-auto' || 'production' }}
 
+    permissions:
+      contents: read
+      packages: write
+
     steps:
+      # A imagem é construída aqui (runner do GitHub) e enviada ao GHCR; a VPS só baixa.
+      # Isso tira o pico de memória do `npm ci`/Vite de dentro da VPS de 4 GB.
+      - name: Checkout do commit validado pelo CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Nome da imagem (minúsculas)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-app:${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construir e enviar a imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.img.outputs.name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
       - name: Deploy na VPS
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          SGE_IMAGE: ${{ steps.img.outputs.name }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          envs: SGE_IMAGE,GHCR_USER,GHCR_TOKEN
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
           script: |
             set -e
             cd ${{ secrets.VPS_DEPLOY_PATH }}
+
+            # Login temporário no GHCR só para baixar a imagem (o token vale só durante este job).
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 
             echo "==> Executando backup antes do deploy..."
             if [ -x /usr/local/sbin/sge-backup ]; then
@@ -51,4 +93,4 @@ jobs:
             sudo -n bash scripts/install_sge_backup.sh "$PWD"
 
             echo "==> Deploy blue/green (sem indisponibilidade)..."
-            bash scripts/deploy_bluegreen.sh
+            SGE_IMAGE="$SGE_IMAGE" bash scripts/deploy_bluegreen.sh

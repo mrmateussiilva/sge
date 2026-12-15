@@ -13,3 +13,8 @@ data
 !.env.example
 estoque.xlsx
 *.xlsx
+.github
+e2e
+docs
+playwright.config.js
+frontend/dist

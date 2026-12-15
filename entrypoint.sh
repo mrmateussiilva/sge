@@ -14,12 +14,12 @@ if [ -n "$LITESTREAM_REPLICA_URL" ] && [ ! -f /app/data/db.sqlite3 ]; then
 fi
 
 if [ "$SGE_ROLE" = "web" ] || [ "$SGE_ROLE" = "all" ]; then
-  uv run python manage.py migrate --noinput
+  python manage.py migrate --noinput
 
   # Cria o superusuário apenas se username e senha foram informados.
   # "já existe" é esperado nas reinicializações; qualquer outro erro continua visível no log.
   if [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then
-    uv run python manage.py createsuperuser \
+    python manage.py createsuperuser \
         --noinput \
         --username "$DJANGO_SUPERUSER_USERNAME" \
         --email "${DJANGO_SUPERUSER_EMAIL:-}" 2>&1 | grep -v "already taken" || true
@@ -27,7 +27,7 @@ if [ "$SGE_ROLE" = "web" ] || [ "$SGE_ROLE" = "all" ]; then
     echo "[Aviso] DJANGO_SUPERUSER_USERNAME/DJANGO_SUPERUSER_PASSWORD não definidos; superusuário não será criado."
   fi
 
-  uv run python manage.py collectstatic --noinput
+  python manage.py collectstatic --noinput
 
 fi
 
@@ -38,7 +38,7 @@ if [ "$SGE_ROLE" = "worker" ] || [ "$SGE_ROLE" = "all" ]; then
     # Supervisor simples: se o daemon morrer, registra e reinicia após 30s
     (
       while true; do
-        uv run python scripts/backup_daemon.py || echo "[Backup] Daemon encerrou com erro; reiniciando em 30s..."
+        python scripts/backup_daemon.py || echo "[Backup] Daemon encerrou com erro; reiniciando em 30s..."
         sleep 30
       done
     ) &
@@ -48,7 +48,7 @@ if [ "$SGE_ROLE" = "worker" ] || [ "$SGE_ROLE" = "all" ]; then
   (
     while true; do
       sleep 3600
-      uv run python manage.py avaliar_previsoes || echo "[Previsões] Nova tentativa no próximo ciclo."
+      python manage.py avaliar_previsoes || echo "[Previsões] Nova tentativa no próximo ciclo."
     done
   ) &
 
@@ -59,7 +59,7 @@ if [ "$SGE_ROLE" = "worker" ] || [ "$SGE_ROLE" = "all" ]; then
     (
       while true; do
         sleep "${STOCK_REMINDER_CHECK_SECONDS:-3600}"
-        uv run python manage.py lembrar_estoque_baixo || echo "[Lembretes] Falha ao enviar lembretes; tentará de novo no próximo ciclo."
+        python manage.py lembrar_estoque_baixo || echo "[Lembretes] Falha ao enviar lembretes; tentará de novo no próximo ciclo."
       done
     ) &
   fi
@@ -72,7 +72,7 @@ if [ "$SGE_ROLE" = "worker" ] || [ "$SGE_ROLE" = "all" ]; then
     (
       while true; do
         sleep "${NOTIFICATION_RETRY_CHECK_SECONDS:-60}"
-        uv run python manage.py reenviar_notificacoes || echo "[Notificações] Falha no reenvio; tentará de novo no próximo ciclo."
+        python manage.py reenviar_notificacoes || echo "[Notificações] Falha no reenvio; tentará de novo no próximo ciclo."
       done
     ) &
   fi
@@ -88,11 +88,15 @@ if [ "$SGE_ROLE" = "worker" ]; then
   exec tail -f /dev/null
 fi
 
+# Gunicorn enxuto para VPS pequena: 2 workers (ajustável por GUNICORN_WORKERS), --preload carrega o
+# Django uma vez e divide a memória entre os workers, e --max-requests recicla um worker que cresça demais.
+GUNICORN_ARGS="--bind 0.0.0.0:${PORT:-8000} --workers ${GUNICORN_WORKERS:-2} --preload --max-requests 1000 --max-requests-jitter 100 --worker-tmp-dir /dev/shm --timeout ${GUNICORN_TIMEOUT:-120}"
+
 # Sem blue/green (papel "all") e com Litestream, roda gunicorn encapsulado no replicate.
 # No papel "web" a replicação fica a cargo do worker.
 if [ "$SGE_ROLE" = "all" ] && [ -n "$LITESTREAM_REPLICA_URL" ]; then
   echo "[Litestream] Iniciando replicação contínua para o SQLite..."
-  exec litestream replicate -config /app/litestream.yml -exec "uv run gunicorn core.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout ${GUNICORN_TIMEOUT:-120}"
+  exec litestream replicate -config /app/litestream.yml -exec "gunicorn core.wsgi:application $GUNICORN_ARGS"
 else
-  exec uv run gunicorn core.wsgi:application --bind 0.0.0.0:"${PORT:-8000}" --workers 3 --timeout "${GUNICORN_TIMEOUT:-120}"
+  exec gunicorn core.wsgi:application $GUNICORN_ARGS
 fi

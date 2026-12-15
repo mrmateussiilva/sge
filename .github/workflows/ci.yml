@@ -64,3 +64,30 @@ jobs:
       - name: Validar Build e Tipos TypeScript
         run: npm run build
         working-directory: frontend
+
+  imagem:
+    name: Imagem Docker (build e teste rápido)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Mesmo Dockerfile do deploy: pega erro de imagem no PR, antes de chegar na main.
+      - name: Construir a imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: sge-app:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Testar a imagem (Python do venv, Django, Gunicorn, uv e Litestream)
+        run: |
+          docker run --rm --entrypoint python sge-app:ci -c "import django, cryptography, whitenoise, openpyxl; print('django', django.__version__)"
+          docker run --rm --entrypoint gunicorn sge-app:ci --version
+          docker run --rm --entrypoint uv sge-app:ci --version
+          docker run --rm --entrypoint litestream sge-app:ci version
+          docker run --rm --entrypoint python sge-app:ci -c "import os; assert os.path.exists('/app/frontend/dist/index.html')"
+          docker image ls sge-app:ci --format 'Tamanho da imagem: {{.Size}}'

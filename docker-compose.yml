@@ -15,6 +15,9 @@ x-sge-web: &sge-web
   volumes:
     - sqlite_data:/app/data
   restart: unless-stopped
+  # Teto de memória por cor: se um web crescer demais, só ele reinicia (a VPS de 4 GB é dividida com o OpenBot).
+  # Medido em produção: ~140 MB em repouso com 3 workers. Ajuste com `docker stats` se necessário.
+  mem_limit: 512m
   # Dá tempo de o Gunicorn terminar as requisições em andamento ao parar a cor antiga.
   stop_grace_period: 45s
   healthcheck:
@@ -34,6 +37,7 @@ services:
     volumes:
       - ./deploy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     restart: unless-stopped
+    mem_limit: 64m
 
   web-blue:
     <<: *sge-web
@@ -50,6 +54,7 @@ services:
     volumes:
       - sqlite_data:/app/data
     restart: unless-stopped
+    mem_limit: 384m
     stop_grace_period: 30s
 
 volumes:
