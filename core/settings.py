@@ -197,6 +197,8 @@ LOGOUT_REDIRECT_URL = '/accounts/login/'
 NOTIFICATION_WEBHOOK_URL = os.getenv('NOTIFICATION_WEBHOOK_URL', '')
 NOTIFICATION_TOKEN = os.getenv('NOTIFICATION_TOKEN', '')
 # Lembretes de estoque baixo: intervalo mínimo (em horas) entre avisos do mesmo produto.
+# URL pública do SGE (sem barra final); usada para o link do produto nas mensagens de WhatsApp.
+SGE_PUBLIC_URL = os.getenv('SGE_PUBLIC_URL', '')
 STOCK_REMINDER_HOURS = int(os.getenv('STOCK_REMINDER_HOURS', '24'))
 # Sugestão de compra: repor até (estoque mínimo × este fator).
 STOCK_TARGET_MULTIPLIER = Decimal(os.getenv('STOCK_TARGET_MULTIPLIER', '2'))

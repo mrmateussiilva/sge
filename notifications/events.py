@@ -1,6 +1,7 @@
 from decimal import Decimal
 import logging
 
+from django.conf import settings
 from django.utils import timezone
 
 from .client import NotificationClient
@@ -74,6 +75,20 @@ def _enviar_a_todos(config, *, event, severity, data):
     return any(resultados)
 
 
+def _contexto_produto(product_id):
+    """Fornecedor e link do produto para enriquecer a mensagem (vazio se não houver)."""
+    from estoque.models import Produto
+
+    contexto = {}
+    produto = Produto.objects.select_related('fornecedor').filter(pk=product_id).first()
+    if produto is not None and produto.fornecedor_id:
+        contexto['supplier'] = produto.fornecedor.nome
+    base = (getattr(settings, 'SGE_PUBLIC_URL', '') or '').rstrip('/')
+    if base:
+        contexto['product_url'] = f'{base}/app/produtos/{product_id}'
+    return contexto
+
+
 def notify_stock_threshold_crossed(
     *,
     product_id,
@@ -82,6 +97,9 @@ def notify_stock_threshold_crossed(
     current_stock,
     minimum_stock,
     unit,
+    moved_by=None,
+    movement_type=None,
+    movement_quantity=None,
 ):
     event = determine_stock_event(previous_stock, current_stock, minimum_stock)
     if event is None:
@@ -97,8 +115,17 @@ def notify_stock_threshold_crossed(
         'current_stock': _to_payload_number(current_stock),
         'unit': unit,
     }
-    if event == STOCK_LOW:
-        data['minimum_stock'] = _to_payload_number(minimum_stock)
+    # Mínimo sempre vai junto (o n8n mostra o quanto falta); contexto extra é opcional e o fluxo
+    # antigo do n8n continua funcionando sem ele.
+    data['minimum_stock'] = _to_payload_number(minimum_stock)
+    try:
+        data.update(_contexto_produto(product_id))
+    except Exception:
+        logger.exception('Falha ao montar o contexto do produto para a notificação.')
+    if moved_by:
+        data['moved_by'] = str(moved_by)
+    if movement_type:
+        data['movement'] = {'type': movement_type, 'quantity': _to_payload_number(movement_quantity)}
 
     severity_map = {
         STOCK_LOW:  'warning',
