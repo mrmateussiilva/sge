@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth.decorators import login_required
@@ -56,14 +57,61 @@ def _validar_itens(bruto):
     return somados
 
 
-@csrf_exempt
-@require_POST
-def registrar_consumo_api(request):
+def _checar_token(request):
+    """Resposta de erro (503/401) se o token não passar; ``None`` se estiver autorizado."""
     autorizado = _token_valido(request)
     if autorizado is None:
         return _erro('Baixa automática desativada (CONSUMO_API_TOKEN não configurado).', 503, 'DESATIVADO')
     if not autorizado:
         return _erro('Token inválido.', 401, 'NAO_AUTORIZADO')
+    return None
+
+
+def _texto_decimal(valor):
+    if valor is None:
+        return None
+    texto = format(Decimal(valor).normalize(), 'f')
+    return texto
+
+
+@csrf_exempt
+@require_GET
+def listar_produtos_consumo_api(request):
+    """Lista somente leitura de produtos para o sistema externo montar o vínculo com o SGE.
+
+    Mesma autenticação por token da baixa (``CONSUMO_API_TOKEN``). Saldo e mínimo vêm na
+    unidade base do produto (a mesma usada na baixa). O SGE ainda não tem código interno
+    nem flag de ativo no produto: ``codigo`` vai ``null`` e ``ativo`` sempre ``true``.
+    """
+    erro = _checar_token(request)
+    if erro:
+        return erro
+
+    produtos = Produto.objects.all().order_by('descricao', 'pk')
+    termo = request.GET.get('q', '').strip()
+    if termo:
+        filtro = Q(descricao__icontains=termo)
+        if termo.isdigit():
+            filtro |= Q(pk=int(termo))
+        produtos = produtos.filter(filtro)
+
+    return JsonResponse({'ok': True, 'produtos': [{
+        'id': p.pk,
+        'nome': p.descricao,
+        'codigo': None,
+        'unidade': p.unidade_base_codigo,
+        'saldo': _texto_decimal(p.quantidade_base),
+        'estoque_minimo': _texto_decimal(p.estoque_minimo),
+        'ativo': True,
+    } for p in produtos]})
+
+
+@csrf_exempt
+@require_POST
+def registrar_consumo_api(request):
+    erro = _checar_token(request)
+    if erro:
+        return erro
 
     try:
         corpo = json.loads(request.body)

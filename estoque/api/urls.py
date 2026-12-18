@@ -58,6 +58,7 @@ urlpatterns = [
 
     # Baixa automática por consumo/produção (token, sem sessão)
     path('consumo/', consumo.registrar_consumo_api, name='consumo_registrar'),
+    path('consumo/produtos/', consumo.listar_produtos_consumo_api, name='consumo_produtos'),
     path('consumo/historico/', consumo.historico_consumo_api, name='consumo_historico'),
 
     # Ordens de Compra

@@ -339,3 +339,53 @@ class HistoricoConsumoApiTests(TestCase):
         self.assertEqual(dados['consumos'][0]['referencia'], 'OP-7')
         self.assertEqual(dados['consumos'][0]['itens'][0]['produto'], 'Tinta')
         self.assertEqual(dados['consumos'][0]['itens'][0]['quantidade'], 4.0)
+
+
+@override_settings(CONSUMO_API_TOKEN='segredo-consumo')
+class ConsumoProdutosApiTests(TestCase):
+    def setUp(self):
+        self.url = reverse('api_v1:consumo_produtos')
+        self.tinta = criar_produto('Tinta Preta', '120.5', '20', tipo_produto='TINTA')
+        self.papel = criar_produto('Papel Sublimático', '50', '10', tipo_produto='PAPEL')
+
+    def test_lista_com_bearer_ordenada_por_nome(self):
+        r = Client().get(self.url, HTTP_AUTHORIZATION='Bearer segredo-consumo')
+        self.assertEqual(r.status_code, 200)
+        dados = r.json()
+        self.assertTrue(dados['ok'])
+        self.assertEqual([p['nome'] for p in dados['produtos']], ['Papel Sublimático', 'Tinta Preta'])
+        tinta = dados['produtos'][1]
+        self.assertEqual(tinta, {
+            'id': self.tinta.pk, 'nome': 'Tinta Preta', 'codigo': None, 'unidade': 'L',
+            'saldo': '120.5', 'estoque_minimo': '20', 'ativo': True,
+        })
+        self.assertEqual(dados['produtos'][0]['unidade'], 'M')
+
+    def test_lista_com_header_x_consumo_token(self):
+        r = Client().get(self.url, HTTP_X_CONSUMO_TOKEN='segredo-consumo')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json()['produtos']), 2)
+
+    def test_filtro_q_ignora_maiusculas(self):
+        r = Client().get(self.url, {'q': 'tinta'}, HTTP_AUTHORIZATION='Bearer segredo-consumo')
+        self.assertEqual([p['id'] for p in r.json()['produtos']], [self.tinta.pk])
+        r = Client().get(self.url, {'q': str(self.papel.pk)}, HTTP_AUTHORIZATION='Bearer segredo-consumo')
+        self.assertIn(self.papel.pk, [p['id'] for p in r.json()['produtos']])
+
+    def test_sem_token_ou_token_errado_da_401(self):
+        for headers in ({}, {'HTTP_AUTHORIZATION': 'Bearer errado'}, {'HTTP_X_CONSUMO_TOKEN': 'errado'}):
+            r = Client().get(self.url, **headers)
+            self.assertEqual(r.status_code, 401)
+            self.assertEqual(r.json()['codigo'], 'NAO_AUTORIZADO')
+            self.assertFalse(r.json()['ok'])
+
+    def test_sem_token_configurado_da_503(self):
+        with override_settings(CONSUMO_API_TOKEN=''):
+            r = Client().get(self.url, HTTP_AUTHORIZATION='Bearer qualquer')
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.json()['codigo'], 'DESATIVADO')
+
+    def test_somente_leitura_e_sem_csrf(self):
+        c = Client(enforce_csrf_checks=True)
+        r = c.post(self.url, '{}', content_type='application/json', HTTP_AUTHORIZATION='Bearer segredo-consumo')
+        self.assertEqual(r.status_code, 405)
