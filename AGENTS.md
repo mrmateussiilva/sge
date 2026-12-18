@@ -315,3 +315,5 @@ start/end HTML-comment markers, without disturbing the rest of the file.
 - O CI também constrói a imagem e roda um teste rápido (job `imagem`), para pegar erro de Dockerfile antes do merge.
 - Containers têm `mem_limit` no `docker-compose.yml` (web 512m, worker 384m, proxy 64m); Gunicorn usa 2 workers com `--preload` (ajuste por `GUNICORN_WORKERS`).
 - O entrypoint usa o Python do venv direto; `uv run python manage.py ...` e `python manage.py ...` funcionam no container.
+
+- Documentacao para quem integra o sistema de pedidos: `docs/INTEGRACAO_PEDIDOS.md` (endpoint de baixa, token, respostas e garantias).
