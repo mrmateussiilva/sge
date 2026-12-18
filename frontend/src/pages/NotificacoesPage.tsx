@@ -30,6 +30,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { EmptyState } from '@/components/common/QueryStates'
 import { FormField } from '@/components/ui/field'
 
+// Quando cada evento dispara (texto fixo: reflete o que o backend faz em notifications/events.py).
+const EVENTOS_INFO: Record<string, { titulo: string; quando: string }> = {
+  'stock.low': { titulo: 'Estoque baixo', quando: 'No momento em que uma movimentação leva o saldo ao mínimo ou menos (só na virada, não a cada saída).' },
+  'stock.zero': { titulo: 'Estoque zerado', quando: 'Quando o saldo de um produto chega a zero.' },
+  'stock.reminder': { titulo: 'Lembrete de estoque', quando: 'Resumo periódico (confere de hora em hora) dos itens zerados ou abaixo do mínimo, com sugestão de compra. Cada item volta a aparecer depois de 24 h.' },
+  'nfe.received': { titulo: 'NF-e de fornecedor', quando: 'Quando a sincronização com a Omie encontra uma nota fiscal nova.' },
+}
+
 export function NotificacoesPage() {
   const { user } = useAuth()
   const isAdmin = user?.permissoes?.admin
@@ -110,8 +118,8 @@ export function NotificacoesPage() {
   const testarNotificacaoMutation = useMutation({
     mutationFn: (audience_key: string) => 
       api.post('/api/v1/notificacoes/teste/', { audience: audience_key, message: `Teste disparado pelo usuário ${user?.nome_completo}` }),
-    onSuccess: () => {
-      toast.success('Notificação de teste enviada para fila')
+    onSuccess: (_resp, audience_key) => {
+      toast.success(`Teste enviado para ${nomePorChave[audience_key] ?? audience_key}. Confira se chegou no WhatsApp.`)
       queryClient.invalidateQueries({ queryKey: ['notificacoes', 'logs'] })
     },
     onError: (error: unknown) => toast.error(getErrorMessage(error, 'Erro ao enviar notificação'))
@@ -133,6 +141,18 @@ export function NotificacoesPage() {
       if (!opcoesDestino.some((o) => o.chave === chave)) opcoesDestino.push({ chave, rotulo: `${chave} (sem cadastro)` })
     }
   }
+  const escolhidasDe = (ev: any): string[] => (ev.audiences?.length ? ev.audiences : (ev.audience ? [ev.audience] : []))
+  const nomePorChave: Record<string, string> = Object.fromEntries(destinatarios.map((d: any) => [d.audience_key, d.nome]))
+  // Eventos que cada chave recebe (só os habilitados) para mostrar nos cartões de destinatário.
+  const eventosPorChave = (chave: string) => eventos.filter((ev: any) => ev.enabled && escolhidasDe(ev).includes(chave))
+  const eventosComProblema = eventos.filter((ev: any) => {
+    if (!ev.enabled) return false
+    const ativos = escolhidasDe(ev).filter((c) => {
+      const d = destinatarios.find((x: any) => x.audience_key === c)
+      return d ? d.ativo : true
+    })
+    return ativos.length === 0
+  })
   const logs = logsData?.itens || []
   const paginacao: Paginacao = logsData?.paginacao ?? {
     pagina_atual: 1,
@@ -209,6 +229,17 @@ export function NotificacoesPage() {
                         <Checkbox aria-label="Destinatário ativo" checked={dest.ativo} onChange={(e) => ((checked) => salvarDestinatarioMutation.mutate({ ativo: checked }))(e.target.checked)} onClick={() => setDestinatarioEditando(dest)} />
                       </CardHeader>
                       <CardContent>
+                        <div className="mb-3 flex flex-wrap gap-1">
+                          {!dest.ativo ? (
+                            <Badge variant="warning">Inativo: não recebe nada</Badge>
+                          ) : eventosPorChave(dest.audience_key).length === 0 ? (
+                            <Badge variant="warning">Não recebe nenhum evento</Badge>
+                          ) : (
+                            eventosPorChave(dest.audience_key).map((ev: any) => (
+                              <Badge key={ev.event} variant="secondary" className="text-xs">{EVENTOS_INFO[ev.event]?.titulo ?? ev.description}</Badge>
+                            ))
+                          )}
+                        </div>
                         <div className="flex items-center justify-between mt-2">
                           <Badge variant="outline" className="font-mono text-xs">{dest.audience_key}</Badge>
                           <div className="flex gap-2">
@@ -239,61 +270,81 @@ export function NotificacoesPage() {
               </div>)}
 
               {activeTab === "eventos" && (<div className="space-y-4 outline-none">
-                <div className="space-y-4">
-                  {eventos.map((ev: any) => (
-                    <Card key={ev.event}>
-                      <CardContent className="p-6">
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 className="font-semibold text-lg">{ev.description}</h3>
-                              {ev.event === 'stock.zero' ? getSeverityBadge('critical') : getSeverityBadge('warning')}
-                              <Badge variant="outline" className="font-mono">{ev.event}</Badge>
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                              Marque quem recebe o aviso no WhatsApp quando este evento ocorrer. Cada pessoa marcada recebe a sua própria mensagem.
-                            </p>
-                          </div>
-                          
-                          <div className="flex items-center gap-6">
-                            <fieldset className="w-72">
-                              <legend className="text-xs mb-1.5 block text-muted-foreground">Quem recebe (um ou mais)</legend>
-                              <div className="space-y-1.5">
-                                {opcoesDestino.map((opcao) => {
-                                  const escolhidas: string[] = ev.audiences?.length ? ev.audiences : (ev.audience ? [ev.audience] : [])
-                                  const marcada = escolhidas.includes(opcao.chave)
-                                  return (
-                                    <label key={opcao.chave} className="flex items-center gap-2 text-sm cursor-pointer">
-                                      <Checkbox
-                                        aria-label={`${opcao.rotulo} recebe ${ev.event}`}
-                                        checked={marcada}
-                                        onChange={(e) => {
-                                          const novas = e.target.checked
-                                            ? [...escolhidas, opcao.chave]
-                                            : escolhidas.filter((c) => c !== opcao.chave)
-                                          if (novas.length === 0) {
-                                            toast.error('Escolha ao menos um destinatário para este evento')
-                                            return
-                                          }
-                                          toggleEventoMutation.mutate({ event: ev.event, audiences: novas })
-                                        }}
-                                      />
-                                      <span>{opcao.rotulo}</span>
-                                    </label>
-                                  )
-                                })}
+                <p className="text-sm text-muted-foreground">
+                  Cada linha é uma pessoa ou grupo; cada coluna é um evento. Marque onde a pessoa deve receber o aviso no WhatsApp. Cada pessoa marcada recebe a sua própria mensagem.
+                </p>
+
+                {eventosComProblema.length > 0 && (
+                  <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                    <p className="font-medium flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> Estes eventos não chegam a ninguém agora:</p>
+                    <ul className="mt-1 list-disc pl-6">
+                      {eventosComProblema.map((ev: any) => (
+                        <li key={ev.event}>{EVENTOS_INFO[ev.event]?.titulo ?? ev.description}: todos os destinatários marcados estão inativos.</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <Card>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40 align-top">
+                          <th className="p-3 text-left font-medium min-w-48">Quem</th>
+                          {eventos.map((ev: any) => (
+                            <th key={ev.event} className="p-3 text-left font-normal min-w-48">
+                              <div className="flex items-center gap-2">
+                                <Checkbox aria-label={`Evento ${ev.event} habilitado`} checked={ev.enabled} onChange={(e) => ((checked) => toggleEventoMutation.mutate({ event: ev.event, enabled: checked }))(e.target.checked)} />
+                                <span className="font-semibold">{EVENTOS_INFO[ev.event]?.titulo ?? ev.description}</span>
                               </div>
-                            </fieldset>
-                            <div className="flex flex-col items-center">
-                              <label className="text-xs mb-1.5 block text-muted-foreground">Status</label>
-                              <Checkbox aria-label={`Evento ${ev.event} habilitado`} checked={ev.enabled} onChange={(e) => ((checked) => toggleEventoMutation.mutate({ event: ev.event, enabled: checked }))(e.target.checked)} />
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
+                              <Badge variant="outline" className="font-mono mt-1">{ev.event}</Badge>
+                              {!ev.enabled && <Badge variant="warning" className="ml-1 mt-1">Desligado</Badge>}
+                              <p className="mt-1 text-xs text-muted-foreground">{EVENTOS_INFO[ev.event]?.quando}</p>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {opcoesDestino.map((opcao) => {
+                          const cadastro = destinatarios.find((d: any) => d.audience_key === opcao.chave)
+                          return (
+                            <tr key={opcao.chave} className={cadastro && !cadastro.ativo ? 'opacity-60' : ''}>
+                              <td className="p-3">
+                                <div className="font-medium">{opcao.rotulo}</div>
+                                {cadastro ? (
+                                  <div className="text-xs text-muted-foreground font-mono">{cadastro.telefone}{!cadastro.ativo && ' · inativo'}</div>
+                                ) : (
+                                  <div className="text-xs text-amber-600">Sem cadastro: usa o número fixo do n8n, se existir</div>
+                                )}
+                              </td>
+                              {eventos.map((ev: any) => {
+                                const escolhidas = escolhidasDe(ev)
+                                return (
+                                  <td key={ev.event} className="p-3">
+                                    <Checkbox
+                                      aria-label={`${opcao.rotulo} recebe ${ev.event}`}
+                                      checked={escolhidas.includes(opcao.chave)}
+                                      onChange={(e) => {
+                                        const novas = e.target.checked
+                                          ? [...escolhidas, opcao.chave]
+                                          : escolhidas.filter((c) => c !== opcao.chave)
+                                        if (novas.length === 0) {
+                                          toast.error('Escolha ao menos um destinatário para este evento')
+                                          return
+                                        }
+                                        toggleEventoMutation.mutate({ event: ev.event, audiences: novas })
+                                      }}
+                                    />
+                                  </td>
+                                )
+                              })}
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
               </div>)}
             </>
           )}
@@ -311,6 +362,8 @@ export function NotificacoesPage() {
                         <option value="">Todos os eventos</option>
                         <option value="stock.low">Estoque Baixo</option>
                         <option value="stock.zero">Estoque Zerado</option>
+                        <option value="stock.reminder">Lembrete de Estoque</option>
+                        <option value="nfe.received">NF-e de Fornecedor</option>
                         <option value="teste_sistema">Teste de Sistema</option>
                       
                     </Select>
@@ -348,7 +401,7 @@ export function NotificacoesPage() {
                           <div className="flex items-center gap-2 mb-1">
                             <span className="font-medium">{log.event}</span>
                             {getSeverityBadge(log.severity)}
-                            <Badge variant="outline" className="text-xs font-mono">{log.audience}</Badge>
+                            <Badge variant="outline" className="text-xs">{nomePorChave[log.audience] ? `${nomePorChave[log.audience]} (${log.audience})` : log.audience}</Badge>
                           </div>
                           <div className="text-sm text-muted-foreground flex gap-4">
                             <span>{new Date(log.created_at).toLocaleString('pt-BR')}</span>
