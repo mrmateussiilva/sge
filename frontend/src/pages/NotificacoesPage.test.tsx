@@ -83,4 +83,23 @@ describe('NotificacoesPage: destinatários por evento', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Administradores (admin) recebe stock.zero' }))
     expect(post).not.toHaveBeenCalled()
   })
+
+  it('mostra a matriz com o que cada evento faz e o telefone de quem recebe', async () => {
+    await abrirEventos()
+    expect(await screen.findByText(/No momento em que uma movimentação leva o saldo/)).toBeInTheDocument()
+    expect(screen.getByText('+5511999990000')).toBeInTheDocument()
+  })
+
+  it('avisa quando um evento ligado só tem destinatários inativos', async () => {
+    const original = CONFIG.destinatarios[0].ativo
+    CONFIG.destinatarios[0].ativo = false
+    CONFIG.eventos.push({ event: 'nfe.received', description: 'NF-e', enabled: true, audience: 'diretoria', audiences: ['diretoria'] })
+    try {
+      await abrirEventos()
+      expect(await screen.findByRole('alert')).toHaveTextContent('NF-e de fornecedor')
+    } finally {
+      CONFIG.destinatarios[0].ativo = original
+      CONFIG.eventos.pop()
+    }
+  })
 })
