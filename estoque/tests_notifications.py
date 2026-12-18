@@ -143,6 +143,8 @@ class MovimentacaoStockNotificationTests(TestCase):
                 'current_stock': 48.0,
                 'unit': 'M',
                 'minimum_stock': 50.0,
+                'moved_by': 'notify-user',
+                'movement': {'type': 'SAIDA', 'quantity': 12.0},
             },
         )
 
@@ -217,6 +219,9 @@ class MovimentacaoStockNotificationTests(TestCase):
                 'product': 'Produto Notificacao',
                 'current_stock': 0.0,
                 'unit': 'UN',
+                'minimum_stock': 20.0,
+                'moved_by': 'notify-user',
+                'movement': {'type': 'SAIDA', 'quantity': 10.0},
             },
         )
 
@@ -425,3 +430,55 @@ class DestinatarioNoPayloadTests(TestCase):
             f'{self.URL}{dest.id}/', data='{"telefone":"abc"}', content_type='application/json'
         )
         self.assertEqual(resposta.status_code, 400)
+
+
+class ContextoDaMensagemTests(TestCase):
+    """O aviso de estoque leva fornecedor, link, quem movimentou e o mínimo, para o n8n montar a mensagem."""
+
+    def setUp(self):
+        from .models import Fornecedor
+        self.fornecedor = Fornecedor.objects.create(nome='Tintas Sul')
+        self.produto = Produto.objects.create(
+            descricao='Tinta Branca', quantidade_base=Decimal('6'), estoque_minimo=Decimal('5'),
+            fornecedor=self.fornecedor,
+        )
+        self.usuario = User.objects.create_user('joana', first_name='Joana', password='x')
+
+    @override_settings(SGE_PUBLIC_URL='https://sge.exemplo.com/')
+    def test_estoque_baixo_leva_contexto(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            Movimentacao.objects.create(
+                produto=self.produto, tipo='SAIDA', quantidade=Decimal('2'), usuario=self.usuario,
+            )
+        log = NotificationLog.objects.get(event='stock.low', audience='purchasing')
+        dados = log.payload['data']
+        self.assertEqual(dados['supplier'], 'Tintas Sul')
+        self.assertEqual(dados['minimum_stock'], 5.0)
+        self.assertEqual(dados['product_url'], f'https://sge.exemplo.com/app/produtos/{self.produto.pk}')
+        self.assertEqual(dados['moved_by'], 'Joana')
+        self.assertEqual(dados['movement'], {'type': 'SAIDA', 'quantity': 2.0})
+
+    @override_settings(SGE_PUBLIC_URL='')
+    def test_sem_url_publica_nao_manda_link(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            Movimentacao.objects.create(produto=self.produto, tipo='SAIDA', quantidade=Decimal('2'))
+        dados = NotificationLog.objects.filter(event='stock.low').first().payload['data']
+        self.assertNotIn('product_url', dados)
+        self.assertNotIn('moved_by', dados)
+
+    def test_estoque_zerado_tambem_leva_contexto(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            Movimentacao.objects.create(
+                produto=self.produto, tipo='SAIDA', quantidade=Decimal('6'), usuario=self.usuario,
+            )
+        dados = NotificationLog.objects.filter(event='stock.zero').first().payload['data']
+        self.assertEqual(dados['supplier'], 'Tintas Sul')
+        self.assertEqual(dados['moved_by'], 'Joana')
+
+    def test_migracao_remove_evento_legado(self):
+        from importlib import import_module
+        from django.apps import apps
+        NotificationEventConfig.objects.create(event='estoque.low', description='x', audience='admin')
+        import_module('notifications.migrations.0007_remove_evento_estoque_low_legado').remover_evento_legado(apps, None)
+        self.assertFalse(NotificationEventConfig.objects.filter(event='estoque.low').exists())
+        self.assertTrue(NotificationEventConfig.objects.filter(event='stock.low').exists())

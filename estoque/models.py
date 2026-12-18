@@ -317,6 +317,9 @@ class Movimentacao(models.Model):
                     current_stock=produto.quantidade_base,
                     minimum_stock=produto.estoque_minimo,
                     unit=produto.unidade_base_codigo,
+                    moved_by=(self.usuario.get_full_name() or self.usuario.get_username()) if self.usuario else None,
+                    movement_type=self.tipo,
+                    movement_quantity=self.quantidade,
                 ))
             return
 
